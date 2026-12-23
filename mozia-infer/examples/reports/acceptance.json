@@ -1,0 +1,430 @@
+{
+  "demo": true,
+  "service": "Demo-32B · 对话服务",
+  "scenario": "部署验收",
+  "date": "2026-12-23",
+  "suite": "accept-2.0.0",
+  "info": {
+    "accelerator": "Demo GPU",
+    "gpu_count": 4,
+    "vram_gib": 80,
+    "cpu": "Demo CPU 96C",
+    "memory_gib": 512,
+    "os": "Linux x86_64",
+    "driver": "6.0",
+    "runtime": "Demo Runtime 4.0",
+    "engine": "Demo Engine 2.4",
+    "model": "Demo-32B-Instruct",
+    "parameters": "32B",
+    "precision": "BF16",
+    "quantization": "无",
+    "image": "demo/serve:2.4.0",
+    "context": 131072,
+    "max_sequences": 32,
+    "parallel": "TP=4 / PP=1",
+    "startup": "demo-engine serve /models/Demo-32B-Instruct \\\n  --config /etc/demo/serve.yaml \\\n  --served-name Demo-32B \\\n  --host 127.0.0.1 --port 8000 \\\n  --tensor-parallel 4 --pipeline-parallel 1 \\\n  --context-length 131072 --max-output-tokens 4096 \\\n  --max-active-sequences 32 --batch-tokens 8192 \\\n  --kv-dtype bf16 --memory-fraction 0.90 \\\n  --prefix-cache --chunked-prefill",
+    "environment": {
+      "CUDA_VISIBLE_DEVICES": "0,1,2,3",
+      "OMP_NUM_THREADS": "12",
+      "TOKENIZERS_PARALLELISM": "false"
+    },
+    "period": "2026-12-23 09:00–09:18 UTC+8",
+    "tool": "mozia-infer 0.1.0-demo"
+  },
+  "disabled": ["audio", "video"],
+  "results": {
+    "models": {
+      "status": "pass",
+      "actual": {
+        "model_present": true
+      }
+    },
+    "chat": {
+      "status": "pass",
+      "actual": {
+        "choices": 1,
+        "finish_reason": "stop"
+      }
+    },
+    "openai-stream": {
+      "status": "pass",
+      "actual": {
+        "chunks": 12,
+        "assembled": true,
+        "done": true
+      },
+      "observations": [
+        {
+          "protocol": "openai_chat",
+          "parameters": {
+            "stream": true,
+            "temperature": 0,
+            "max_tokens": 64
+          },
+          "raw_input": "请原样输出：今天的天气很好。",
+          "http": 200,
+          "finish_reason": "stop",
+          "raw_output": "今天的天气很好。",
+          "evidence": "raw/accept/openai-stream.sse"
+        }
+      ]
+    },
+    "openai-usage": {
+      "status": "pass",
+      "actual": {
+        "input_tokens": 32,
+        "output_tokens": 16,
+        "total_tokens": 48
+      }
+    },
+    "openai-sdk": {
+      "status": "pass",
+      "actual": {
+        "deserialized": true
+      }
+    },
+    "openai-error": {
+      "status": "pass",
+      "actual": {
+        "http": 400,
+        "error_object": true
+      }
+    },
+    "messages": {
+      "status": "pass",
+      "actual": {
+        "text_blocks": 1,
+        "finish_reason": "end_turn"
+      }
+    },
+    "anthropic-stream": {
+      "status": "pass",
+      "actual": {
+        "start_event": true,
+        "ordered": true,
+        "stop_event": true
+      }
+    },
+    "anthropic-usage": {
+      "status": "pass",
+      "actual": {
+        "input_tokens": 32,
+        "output_tokens": 16
+      }
+    },
+    "anthropic-sdk": {
+      "status": "pass",
+      "actual": {
+        "deserialized": true
+      }
+    },
+    "anthropic-error": {
+      "status": "pass",
+      "actual": {
+        "http": 400,
+        "error_type_present": true,
+        "message_present": true
+      }
+    },
+    "dialog": {
+      "status": "pass",
+      "actual": {
+        "matched": true
+      },
+      "observations": [
+        {
+          "raw_input": "只输出 17 加 25 的和",
+          "raw_output": "42"
+        }
+      ]
+    },
+    "history": {
+      "status": "pass",
+      "actual": {
+        "matched": true
+      },
+      "observations": [
+        {
+          "raw_output": "MOSS"
+        }
+      ]
+    },
+    "schema": {
+      "status": "pass",
+      "actual": {
+        "schema_valid": true
+      }
+    },
+    "single-tool": {
+      "status": "fail",
+      "actual": {
+        "tool": "query_inventory",
+        "arguments_valid": false,
+        "limit_type": "string"
+      },
+      "observations": [
+        {
+          "protocol": "openai_chat",
+          "parameters": {
+            "tool_choice": "query_inventory",
+            "parallel_tool_calls": false
+          },
+          "raw_input": "查询商品 A7 的库存，最多返回 5 条记录。",
+          "raw_output": "query_inventory(sku=\"A7\", limit=\"5\")",
+          "finish_reason": "tool_calls",
+          "evidence": "raw/accept/single-tool.response.json"
+        }
+      ]
+    },
+    "select-tool": {
+      "status": "pass",
+      "actual": {
+        "tool": "query_weather",
+        "calls": 1
+      }
+    },
+    "parallel-tool": {
+      "status": "pass",
+      "actual": {
+        "calls": 2,
+        "distinct_cities": 2,
+        "same_turn": true
+      }
+    },
+    "tool-return": {
+      "status": "pass",
+      "actual": {
+        "extracted_value": 39
+      }
+    },
+    "image": {
+      "status": "pass",
+      "actual": {
+        "matched": true
+      },
+      "observations": [
+        {
+          "raw_output": "A7"
+        }
+      ]
+    },
+    "thinking": {
+      "status": "pass",
+      "actual": {
+        "separated": true,
+        "present_when_disabled": false
+      }
+    },
+    "effort": {
+      "status": "not_run"
+    },
+    "temperature": {
+      "status": "pass",
+      "actual": {
+        "temperatures": [
+          0,
+          0.8
+        ]
+      }
+    },
+    "top-p": {
+      "status": "pass",
+      "actual": {
+        "top_p": 0.9
+      }
+    },
+    "top-k": {
+      "status": "pass",
+      "actual": {
+        "top_k": 40
+      }
+    },
+    "seed": {
+      "status": "pass",
+      "actual": {
+        "runs": 3,
+        "identical": true
+      }
+    },
+    "penalty": {
+      "status": "pass",
+      "actual": {
+        "repetition_penalty": 1.1
+      }
+    },
+    "limit": {
+      "status": "pass",
+      "actual": {
+        "output_tokens": 32,
+        "finish_reason": "length"
+      },
+      "observations": [
+        {
+          "parameters": {
+            "max_tokens": 32,
+            "temperature": 0
+          },
+          "raw_input": "从 1 开始逐个列出整数直到 300。",
+          "input_tokens": 48,
+          "output_tokens": 32,
+          "finish_reason": "length",
+          "evidence": "raw/accept/output-limit.json"
+        }
+      ]
+    },
+    "stop": {
+      "status": "pass",
+      "actual": {
+        "marker_present": false,
+        "trailing_tokens": 0
+      }
+    },
+    "stream-stop": {
+      "status": "pass",
+      "actual": {
+        "marker_present": false,
+        "trailing_tokens": 0,
+        "cross_chunk": true
+      }
+    },
+    "eos": {
+      "status": "pass",
+      "actual": {
+        "output_tokens": 14,
+        "eos_seen": true,
+        "limit_hit": false
+      }
+    },
+    "stop-choice": {
+      "status": "pass",
+      "actual": {
+        "stop_index": 0,
+        "marker_present": false
+      }
+    },
+    "context": {
+      "status": "pass",
+      "actual": {
+        "input_tokens": 130048,
+        "output_tokens": 1024,
+        "truncated_tokens": 0
+      },
+      "observations": [
+        {
+          "parameters": {
+            "max_tokens": 1024
+          },
+          "concurrency": 1,
+          "input_tokens": 130048,
+          "output_tokens": 1024,
+          "http": 200,
+          "finish_reason": "length",
+          "duration_ms": 32610,
+          "evidence": "raw/accept/context-full.json"
+        }
+      ]
+    },
+    "needle": {
+      "status": "pass",
+      "actual": {
+        "requests": 3,
+        "matched": 3
+      },
+      "observations": [
+        {
+          "position_pct": 5,
+          "input_tokens": 130048,
+          "expected_output": "PINE-07",
+          "raw_output": "PINE-07"
+        },
+        {
+          "position_pct": 50,
+          "input_tokens": 130048,
+          "expected_output": "WAVE-19",
+          "raw_output": "WAVE-19"
+        },
+        {
+          "position_pct": 95,
+          "input_tokens": 130048,
+          "expected_output": "MOON-35",
+          "raw_output": "MOON-35"
+        }
+      ]
+    },
+    "overflow": {
+      "status": "pass",
+      "actual": {
+        "http": 400,
+        "context_error": true
+      },
+      "observations": [
+        {
+          "input_tokens": 130049,
+          "parameters": {
+            "max_tokens": 1024
+          },
+          "http": 400,
+          "error_message": "context_length_exceeded",
+          "evidence": "raw/accept/context-overflow.json"
+        }
+      ]
+    },
+    "loop": {
+      "status": "pass",
+      "actual": {
+        "repeated_blocks": 0
+      }
+    },
+    "isolation": {
+      "status": "pass",
+      "actual": {
+        "requests": 16,
+        "completed": 16,
+        "matched": 16,
+        "cross_contamination": 0
+      },
+      "observations": [
+        {
+          "concurrency": 16,
+          "active": 14,
+          "evidence": "raw/accept/isolation.jsonl"
+        }
+      ]
+    },
+    "cache": {
+      "status": "pass",
+      "actual": {
+        "cache_hit": true,
+        "matched": 2,
+        "requests": 2
+      }
+    },
+    "unicode": {
+      "status": "pass",
+      "actual": {
+        "character_differences": 0
+      }
+    },
+    "cancel": {
+      "status": "pass",
+      "actual": {
+        "terminated": true,
+        "released": true
+      }
+    },
+    "recovery": {
+      "status": "pass",
+      "actual": {
+        "invalid_http": 400,
+        "followup_http": 200
+      }
+    },
+    "after-limit": {
+      "status": "pass",
+      "actual": {
+        "matched": true,
+        "restarts": 0
+      }
+    }
+  }
+}

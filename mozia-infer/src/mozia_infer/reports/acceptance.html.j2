@@ -1,0 +1,113 @@
+{% extends 'layout.html.j2' %}
+{% from 'measurements.j2' import result, value_text, titles %}
+{% macro state(status, aggregate=false) %}
+  <span class="state {{ status }}">{{ '未完成' if aggregate and status == 'not_run' else labels[status] }}</span>
+{% endmacro %}
+{% macro metrics(stats) %}
+  <dl class="numbers">
+    <div><dt>启用项通过率</dt><dd>{{ stats.rate }}</dd></div>
+    <div><dt>已执行 / 已启用</dt><dd>{{ stats.executed }} <small>/ {{ stats.enabled }} 项</small></dd></div>
+    <div><dt>未通过</dt><dd>{{ stats.counts.fail }} <small>项</small></dd></div>
+  </dl>
+  <div class="distribution">
+    <div class="track" aria-hidden="true">
+      {% for status, count in stats.counts.items() if count %}<span class="{{ status }}" style="flex:{{ count }}"></span>{% endfor %}
+    </div>
+    <div class="legend">{% for status, count in stats.counts.items() %}<span>{{ state(status) }} <b>{{ count }}</b></span>{% endfor %}</div>
+  </div>
+{% endmacro %}
+{% block chapters %}
+    <section class="sheet report" id="info" aria-labelledby="info-title">
+      <div class="heading"><h2 id="info-title">基础信息</h2></div>
+      <div class="identity"><strong>{{ service }}</strong><span>{{ scenario }}　/　{{ date }}</span></div>
+      {% for title, fields in facts.items() %}
+      <div class="table-wrap flow">
+        <table class="fact-table">
+          <colgroup><col style="width:30%"><col></colgroup>
+          <thead><tr><th colspan="2">{{ title }}</th></tr></thead>
+          <tbody>{% for label, value, field in fields %}
+            <tr><th scope="row">{{ label }}</th><td class="value{% if field in ['startup', 'environment'] %} command{% endif %}" data-field="{{ field }}">{{ value }}</td></tr>
+          {% endfor %}</tbody>
+        </table>
+      </div>
+      {% endfor %}
+    </section>
+
+    {% for chapter in chapters %}
+    <section class="sheet report" id="{{ chapter.key }}" aria-labelledby="{{ chapter.key }}-title">
+      <div class="heading"><h2 id="{{ chapter.key }}-title">{{ chapter.title }}</h2></div>
+      {{ metrics(chapter) }}
+      <p class="note">用例集　{{ suite }}　·　<a href="#case-{{ chapter.rows[0].key }}">查看本章测试输入与记录 →</a></p>
+      {% for group, cases in chapter.groups %}
+      <div class="table-wrap flow">
+        <table class="observations">
+          <thead><tr><th>{{ group }}</th><th>验收判据</th><th>实际记录</th><th>状态</th></tr></thead>
+          <tbody>
+          {% for row in cases %}
+            <tr><th scope="row"><a href="#case-{{ row.key }}">{{ row.name }}</a></th><td>{{ row.expected }}</td><td class="value">{{ result(row.actual) }}</td><td>{{ state(row.status) }}</td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% for row in cases if row.records %}
+      <div class="table-wrap flow">
+        <table class="fact-table evidence">
+          <colgroup><col style="width:30%"><col></colgroup>
+          <thead><tr><th colspan="2">{{ group }} · {{ row.name }}<small>{{ row.records|length }} 条观测</small></th></tr></thead>
+          <tbody>
+            {% for record in row.records %}
+            {% set position = loop.index %}
+            {% for field, value in record %}
+            <tr{% if loop.first %} class="record-start"{% endif %}><th scope="row">{% if row.records|length > 1 %}<small>{{ position }} / {{ row.records|length }}</small> {% endif %}{{ titles[field] }}</th><td class="value">{{ value_text(field, value) }}</td></tr>
+            {% endfor %}
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% endfor %}
+      {% endfor %}
+    </section>
+    {% endfor %}
+
+    <section class="sheet report" id="verdict" aria-labelledby="verdict-title">
+      <div class="heading"><h2 id="verdict-title">验收结论</h2></div>
+      <div class="identity"><strong>整体验收　{{ state(total.verdict, true) }}</strong><span>{{ suite }}　/　{{ rows|length }} 项</span></div>
+      {{ metrics(total) }}
+      <div>
+        <h3>能力验收矩阵</h3>
+        <div class="table-wrap">
+          <table class="summary">
+            <thead><tr><th>验收范围</th>{% for label in labels.values() %}<th>{{ label }}</th>{% endfor %}<th>通过率</th><th>验收状态</th></tr></thead>
+            <tbody>
+              {% for chapter in chapters %}<tr><th><a href="#{{ chapter.key }}">{{ chapter.title }}</a></th>{% for count in chapter.counts.values() %}<td>{{ count }}</td>{% endfor %}<td>{{ chapter.rate }}</td><td>{{ state(chapter.verdict, true) }}</td></tr>{% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+        {% for status in ['fail', 'not_run'] %}
+        <div class="exceptions"><h3>{{ labels[status] }}项 · {{ total.counts[status] }}</h3>
+          {% for chapter in chapters if chapter.counts[status] %}
+          <p><b>{{ chapter.title }}</b>　{% for row in chapter.rows if row.status == status %}<a href="#case-{{ row.key }}">{{ row.name }}</a>{{ '、' if not loop.last }}{% endfor %}</p>
+          {% else %}<p>无</p>{% endfor %}
+        </div>
+        {% endfor %}
+      <p class="note">通过率 = 通过项数 ÷ 已启用项数</p>
+    </section>
+
+    <section class="sheet report" id="appendix" aria-labelledby="appendix-title">
+      <div class="heading"><h2 id="appendix-title">附录：测试用例明细表</h2></div>
+      {% for chapter in chapters %}
+      <div class="table-wrap flow">
+        <table class="detail">
+          <caption><a href="#{{ chapter.key }}">{{ chapter.title }}</a> · {{ chapter.rows|length }} 项</caption>
+          <thead><tr><th>测试分类</th><th>测试用例</th><th>测试输入</th><th>预期结果</th><th>实际结果</th><th>验收状态</th></tr></thead>
+          <tbody>
+          {% for row in chapter.rows %}
+            <tr id="case-{{ row.key }}"><td>{{ row.group }}</td><th scope="row">{{ row.name }}</th><td>{{ row.request }}</td><td>{{ row.expected }}</td><td class="value">{{ result(row.actual) }}</td><td>{{ state(row.status) }}</td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% endfor %}
+    </section>
+{% endblock %}
