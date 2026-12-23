@@ -5,6 +5,7 @@ from pathlib import Path
 import yaml
 from .config import ConfigError, load_config, render_config, write_example_config
 from .environment import run_environment_check
+from .executor import run_tests
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="mozia-infer")
@@ -18,6 +19,9 @@ def main(argv=None) -> int:
     environment.add_argument("path", nargs="?", default="mozia-infer.yaml")
     environment.add_argument("--format", choices=("text", "json"), default="text")
     environment.add_argument("--skip-target", action="store_true", help="skip the model service connectivity probe")
+    run = commands.add_parser("run", help="execute configured inference tests")
+    run.add_argument("path", nargs="?", default="mozia-infer.yaml")
+    run.add_argument("tests", nargs="*", help="test types to run, defaults to all enabled types")
     args = parser.parse_args(argv)
     try:
         if args.command == "config" and args.config_command == "init":
@@ -36,6 +40,11 @@ def main(argv=None) -> int:
                     print(f"[{check.status.upper()}] {check.name}: {check.message}")
                 print("environment check: " + ("FAILED" if report.failed else "OK"))
             return 1 if report.failed else 0
+        if args.command == "run":
+            results = run_tests(args.path, args.tests or None)
+            for result in results:
+                print(f"[{result.status.upper()}] {result.test_type}: {result.output_directory}")
+            return 0 if all(result.status == "passed" for result in results) else 1
         return 0
     except (ConfigError, OSError, yaml.YAMLError) as exc:
         print(f"mozia-infer: error: {exc}", file=sys.stderr); return 2
