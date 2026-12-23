@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>大模型推理服务{{ subject|default('部署能力验收') }}报告 | 摩智视界 MoziaVerse</title>
+  <title>{% if gallery|default(false) %}技术报告封面合集{% else %}大模型推理服务{{ subject|default('部署能力验收') }}报告{% endif %} | 摩智视界 MoziaVerse</title>
   <style>
     :root {
       --ink: #101f3d;
@@ -165,17 +165,34 @@
       .text a { border: 0 }
     }
     {% include 'acceptance.css' %}
+    {% if gallery|default(false) %}
+    @media screen {
+      .gallery { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:22px; max-width:1170px; margin:24px auto; padding:0 22px }
+      .gallery .cover { width:100%; aspect-ratio:210/296.5; min-height:0; margin:0; --gutter:8.1%; padding-block:5.7% }
+      .gallery .cover .mast { gap:0 }
+      .gallery .cover .sample-mark { right:8.1% }
+      .gallery .cover .folio { padding-top:2cqw }
+      .gallery .cover:target { grid-column:1/-1; max-width:210mm; justify-self:center; scroll-margin-top:12px }
+      .tools { max-width:1170px; padding:0 22px }
+    }
+    @media screen and (max-width:960px) { .gallery { grid-template-columns:repeat(2,minmax(0,1fr)) } }
+    @media screen and (max-width:620px) { .gallery { grid-template-columns:1fr; padding:0 12px } }
+    {% endif %}
     {% block styles %}{% endblock %}
   </style>
 </head>
 <body>
   <div class="bar">
     <div class="tools">
+      {% if gallery|default(false) %}
+      <a href="#"><strong>摩智视界　/　技术报告封面</strong></a><span>点击封面放大，再次点击返回</span>
+      {% else %}
       <details>
         <summary><svg width="17" height="17" viewBox="0 0 18 18" aria-hidden="true"><path d="M1 4h16M1 9h16M1 14h11" stroke="currentColor" stroke-width="1.5"/></svg>报告目录</summary>
         <nav aria-label="报告目录"></nav>
       </details>
       <span>mozia-infer　/　{{ subject|default('部署能力验收') }}{% if demo %} · 模拟数据{% endif %}</span>
+      {% endif %}
       <button type="button" onclick="window.print()" title="在打印窗口选择另存为 PDF">
         <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M10 2v11m-4-4 4 4 4-4M3 13v4h14v-4"/></svg>导出 PDF
       </button>
@@ -196,20 +213,23 @@
   <template id="page-footer">
     <footer class="folio"></footer>
   </template>
-  <main>
-    <section class="sheet cover" id="cover" aria-label="封面" data-year="{{ date[:4] }}">
+  <main{% if gallery|default(false) %} class="gallery"{% endif %}>
+    {% for kind, title, english in covers %}
+    <section class="sheet cover" id="{{ kind if gallery|default(false) else 'cover' }}" aria-label="封面" data-year="{{ date[:4] }}" data-cover="{{ kind }}">
       <div class="cover-title">
-        <h1>大模型推理服务<br>{{ subject|default('部署能力验收') }}报告</h1>
-        <p class="subtitle" lang="en">LLM Inference Service {{ subject_en|default('Acceptance') }} Report</p>
+        <h1>大模型推理服务<br>{{ title }}报告</h1>
+        <p class="subtitle" lang="en">LLM Inference Service {{ english }} Report</p>
       </div>
       <canvas class="wavefield" width="2400" height="2520" aria-hidden="true"></canvas>
       <dl class="metadata">
         <div><dt>受测服务</dt><dd data-field="service">{{ service }}</dd></div>
-        <div><dt>评估场景</dt><dd data-field="scenario">{{ scenario }}</dd></div>
+        <div><dt>评估场景</dt><dd data-field="scenario">{{ title if gallery|default(false) else scenario }}</dd></div>
         <div><dt>报告日期</dt><dd data-field="date">{{ date }}</dd></div>
       </dl>
     </section>
+    {% endfor %}
 
+    {% if not gallery|default(false) %}
     <section class="sheet index-page" id="contents" aria-labelledby="contents-title">
       <div class="heading"><h2 id="contents-title">目录</h2></div>
       <canvas class="index-art" width="960" height="3390" aria-hidden="true"></canvas>
@@ -217,6 +237,7 @@
     </section>
 
     {% block chapters %}{% endblock %}
+    {% endif %}
   </main>
 
   <script>
@@ -227,7 +248,7 @@
     const pageNumber = value => String(value).padStart(2, '0');
     function addHeader(sheet, index) {
       const header = document.querySelector('#page-header').content.cloneNode(true);
-      if (sheet.id === 'cover') {
+      if (sheet.classList.contains('cover')) {
         header.querySelector('span').textContent = 'TECHNICAL REPORT';
         if (sheet.dataset.year) header.querySelector('span').dataset.year = sheet.dataset.year;
         sheet.prepend(header);
@@ -249,6 +270,21 @@
       }
     }
     document.querySelectorAll('.sheet').forEach(addHeader);
+    {% if gallery|default(false) %}
+    document.querySelectorAll('.cover').forEach(sheet => {
+      const link = sheet.querySelector('.brand');
+      link.href = '#' + sheet.id;
+      link.setAttribute('aria-label', sheet.querySelector('h1').textContent);
+      sheet.style.cursor = 'zoom-in';
+      sheet.addEventListener('click', event => {
+        event.preventDefault();
+        location.hash = sheet.matches(':target') ? '' : sheet.id;
+      });
+      const footer = document.querySelector('#page-footer').content.cloneNode(true);
+      footer.querySelector('.folio').textContent = '01';
+      sheet.append(footer);
+    });
+    {% else %}
     paginate();
     document.querySelectorAll('.sheet').forEach((sheet, index) => {
       const footer = document.querySelector('#page-footer').content.cloneNode(true);
@@ -349,7 +385,9 @@
       brush.fillRect(0, 0, 320, 1130);
     }
     drawIndex(document.querySelector('.index-art'));
+    {% endif %}
 
+    {% include 'cover-art.js' %}
     function drawCover(canvas) {
       const brush = canvas.getContext('2d');
       if (!brush) return;
@@ -376,7 +414,6 @@
           brush.fillRect(column, 0, 1, 840);
         }
       }
-      surface(crest, [[0, '#fff'], [.24, '#e3f7ff'], [.32, '#99efe6'], [.42, '#208cbe'], [.69, '#173f94'], [1, '#071b3d']]);
 
       function filament(curve, depth, color, width) {
         brush.strokeStyle = color;
@@ -405,6 +442,11 @@
         }
         brush.globalAlpha = 1;
       }
+      const kind = canvas.closest('.cover').dataset.cover;
+      if (kind !== 'matrix') {
+        drawMotif(kind, brush, random, particle, surface);
+      } else {
+      surface(crest, [[0, '#fff'], [.24, '#e3f7ff'], [.32, '#99efe6'], [.42, '#208cbe'], [.69, '#173f94'], [1, '#071b3d']]);
       for (let line = 1; line <= 22; line++) {
         brush.globalAlpha = .45 * (1 - line / 23);
         filament((position, offset) => crest(position, 0) - offset * (1 + .6 * Math.sin(position / 103)), line * 4, '#268aad', .58);
@@ -419,6 +461,7 @@
         brush.globalAlpha = random() * .84;
         particle(position, height, .23 + random() ** 5 * 1.05);
       }
+      }
       const veil = brush.createLinearGradient(0, 550, 0, 680);
       veil.addColorStop(0, '#06162f00');
       veil.addColorStop(1, '#06162f');
@@ -426,7 +469,7 @@
       brush.fillStyle = veil;
       brush.fillRect(0, 550, 800, 290);
     }
-    drawCover(document.querySelector('.wavefield'));
+    document.querySelectorAll('.wavefield').forEach(drawCover);
 
   </script>
 </body>

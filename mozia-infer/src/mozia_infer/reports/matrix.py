@@ -6,6 +6,7 @@ from statistics import mean, median
 from jsonschema import Draft202012Validator
 
 from .common import ROOT, basic_info, environment_lines, load, template_environment, text, validate_numbers
+from .covers import cover
 from .matrix_analysis import comparisons, engine_metrics, latency_charts, mtp_metrics, tradeoff
 
 
@@ -314,4 +315,4 @@ def prepare(data):
 
 
 def render(data):
-    return template_environment().get_template('matrix.html.j2').render(**prepare(data))
+    return template_environment().get_template('matrix.html.j2').render(covers=cover('matrix'), **prepare(data))

@@ -1,0 +1,37 @@
+    .report .numbers dt { font-size: 12px; color: var(--soft) }
+    .report .numbers dd { font-size: clamp(16px, 4vw, 26px) }
+    .soak-table caption, .history b, .lanes b { color: var(--ink); font-weight: 600; font-size: 15px }
+    .soak-table caption { text-align: left; margin-bottom: 9px }
+    .report .soak-table tr > :last-child:not([colspan]) { width: auto }
+    .report .soak-table tr > :not(:first-child) { text-align: right }
+    .soak-table tr > :first-child { width: 29% }
+    .report .soak-table.pairs tr > td, .report .soak-table.pairs thead th:last-child { text-align: left }
+    .report .soak-table.compare :is(td, th) { padding: 5px }
+    #resources .soak-table.compare :is(td, th) { padding: 4px 5px }
+    #reliability .soak-table :is(td, th) { padding: 6px 8px }
+    .sheet.report:is(#reliability, #resources, #appendix) { gap: 14px }
+    .report .soak-table.hourly :is(td, th) { width: auto; padding: 6px 7px }
+    .report .soak-table.hourly tr:target { outline: 2px solid var(--blue); outline-offset: -2px }
+    .warn, .quality { --tone: var(--rust); background: #fff2e9; color: var(--rust) }
+    .missing, .invalid { --tone: #88601a }
+    .portion { display: inline-block; height: 8px; background: var(--blue) }
+    .history figcaption span, .lanes figcaption span { float: right }
+    .history i { margin-left: 14px; font-style: normal }
+    .history text { fill: var(--soft); font: 11px var(--mono) }
+    .history svg { width: 100%; clear: both }
+    .lanes { overflow-x: auto }
+    .lanes div { display: grid; grid-template-columns: 85px repeat(24,1fr); gap: 2px; min-width: 565px; margin-top: 3px; font-size: 12px }
+    .lanes span:not(:first-child) { text-align: center }
+    .lanes div:not(.hours) span:not(:first-child) { background: #e8f1f6 }
+    .lanes div:not(.hours) span.hit:not(:first-child) { background: #ffddc6; color: #943710; font-weight: 600 }
+    .lanes .hours { color: var(--soft); font: 11px var(--mono) }
+    .decision { display: flex; align-items: center; justify-content: space-between; padding: 15px 21px; border-left: 3px solid var(--tone); color: var(--tone) }
+    .decision strong { font-size: 26px; color: inherit }
+    .checks tr > :first-child { width: 38% }
+    .notice a { display: block }
+    @media screen and (max-width: 600px) {
+      .numbers div + div { padding-left: 6px }
+      .numbers small { font-size: 11px }
+      .history figcaption span { display: block; float: none }
+      .history i { margin: 0 8px 0 0 }
+    }

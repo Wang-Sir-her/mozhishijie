@@ -5,6 +5,7 @@ from itertools import groupby
 from jsonschema import Draft202012Validator
 
 from .common import ROOT, SECRET, basic_info, check_fields, load, template_environment, text, validate_numbers
+from .covers import cover
 
 LABELS = {"pass": "通过", "fail": "未通过", "not_run": "未执行", "disabled": "未启用"}
 
@@ -93,4 +94,4 @@ def prepare(data):
 
 def render(data):
     environment = template_environment()
-    return environment.get_template("acceptance.html.j2").render(**prepare(data))
+    return environment.get_template("acceptance.html.j2").render(covers=cover('accept'), **prepare(data))
