@@ -5,17 +5,17 @@ import urllib.error
 from http.client import HTTPException
 from pathlib import Path
 
-from ..client import Client
 from ..config import TargetConfig
 from ..results import AcceptanceCheck, AcceptanceReport
+from .measure import AcceptanceClient
 
 
 def execute(
-    target: TargetConfig, timeout: float, options=None, cwd=Path(".")
+    target: TargetConfig, timeout: float, options=None, cwd=Path("."), *, capture=None
 ) -> AcceptanceReport:
     from ..registry import BASIC_CHECKS, OPTIONAL_CHECKS
 
-    client = Client(target, timeout)
+    client = AcceptanceClient(target, timeout, capture)
     options = options or {}
     cases = {
         **BASIC_CHECKS,
@@ -24,6 +24,7 @@ def execute(
     checks = []
     for name, case in cases.items():
         start = time.monotonic()
+        client.started = start
         try:
             details = case(client, options, cwd) or {}
             status = "pass"

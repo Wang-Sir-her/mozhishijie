@@ -1,4 +1,5 @@
 import re
+import urllib.error
 from concurrent.futures import ThreadPoolExecutor
 from uuid import uuid4
 
@@ -37,13 +38,41 @@ def isolation(client, options, cwd):
 
     def echo(marker):
         answer = client.chat(f"Reply with only this ID: {marker}")["content"]
-        require(answer.strip() == marker, "concurrent response ID mismatch")
+        return answer.strip()
 
     with ThreadPoolExecutor(max_workers=count) as pool:
-        list(pool.map(echo, markers))
+        answers = list(pool.map(echo, markers))
+    if count == 16:
+        matched = sum(a == m for a, m in zip(answers, markers, strict=True))
+        contaminated = sum(
+            any(other in answer for other in markers if other != marker)
+            for answer, marker in zip(answers, markers, strict=True)
+        )
+        client.record(
+            "isolation",
+            matched == count and not contaminated,
+            {
+                "requests": count,
+                "completed": len(answers),
+                "matched": matched,
+                "cross_contamination": contaminated,
+            },
+            concurrency=count,
+        )
+    require(answers == markers, "concurrent response ID mismatch")
 
 
 def recovery(client, options, cwd):
     client.chat()
-    expect_bad_request(client, max_tokens=-1)
-    client.chat()
+    rejected = expect_bad_request(client, max_tokens=-1)
+    try:
+        client.chat()
+    except urllib.error.HTTPError as exc:
+        client.record(
+            "recovery",
+            False,
+            {"invalid_http": rejected, "followup_http": exc.code},
+            http=exc.code,
+        )
+        raise
+    client.record("recovery", True, {"invalid_http": rejected, "followup_http": 200})

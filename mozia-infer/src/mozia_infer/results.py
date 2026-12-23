@@ -67,6 +67,7 @@ class AcceptanceReport:
     checks: tuple[AcceptanceCheck, ...]
     model: str
     base_url: str
+    html_path: str | None = None
 
     @property
     def passed(self) -> bool:

@@ -1,6 +1,6 @@
 # mozia-infer
 
-本地模型部署验收与性能测试 CLI。Python 3.10+，依赖 PyYAML。使用 uv 可根据 uv.lock 安装。
+本地模型部署验收与性能测试 CLI。Python 3.10+，依赖 PyYAML、Jinja2 和 jsonschema。使用 uv 可根据 uv.lock 安装。
 
 ```bash
 uv sync --locked
@@ -67,6 +67,14 @@ mozia-infer run examples/deepseek-ppu.yaml --format json
 性能任务的 max_error_rate 默认为 0.01，失败和取消均计入。各档或窗口共用该任务的 timeout_seconds。使用 tests.<类型>.inference_perf 可补充引擎参数。使用原生 load.stages 时按一个引擎任务运行，options 仅可指定 max_error_rate。自定义引擎命令需支持 --config_file。标准入口会额外用引擎解释器校验配置和本地分词器。
 
 ## 报告与退出码
+
+执行 `accept` 或含验收的 `run` 时，验收目录自动写入 `acceptance.json` 和可离线打开的 `acceptance.html`。示例 [report-accept.yaml](examples/report-accept.yaml) 包含 16 路并发隔离验收。指定实际模型服务地址和模型名后，可在 SGLang 路由节点执行以下命令。
+
+```sh
+uv run --locked mozia-infer run examples/report-accept.yaml --sglang-info http://127.0.0.1:30000
+```
+
+执行 `uv run --locked mozia-infer report examples/reports/acceptance.json -o acceptance.html` 生成离线 HTML。该命令使用独立的[验收报告输入格式](docs/acceptance-report.md)，不直接接受 `accept --format json` 的原始结果。示例使用模拟数据，渲染成功不代表验收通过。
 
 run 写入配置快照、环境报告、任务目录、validation-report 和 run 总表。output.format 控制批次与任务报告格式，性能明细使用 JSON。keep_raw 关闭时会删除通过用例的逐请求、逐会话和原始时序明细。output.archive 默认开启，自动创建 ZIP、逐文件复核 SHA-256 并在 ZIP 旁写入 verification.json。手工归档可执行 mozia-infer archive 结果目录，复核可执行 mozia-infer verify 归档路径。归档完整性和测试是否通过分别见校验回执与批次总表。
 

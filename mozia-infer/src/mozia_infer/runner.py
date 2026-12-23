@@ -1,6 +1,7 @@
 """Select tests once, dispatch them and record their results."""
 
 import zipfile
+from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
 from time import monotonic
@@ -17,18 +18,28 @@ from .validation import report_issues, verify_archive
 
 
 def _accept(
-    config: MoziaConfig, directory: Path, cwd: Path, timeout: float | None = None
+    config: MoziaConfig,
+    directory: Path,
+    cwd: Path,
+    timeout: float | None = None,
+    *,
+    hardware=None,
+    report_info=None,
 ) -> AcceptanceReport:
     timeout = timeout or min(config.execution.timeout_seconds, 30)
+    from .reports.collect import begin, export
+
+    capture = begin(config, cwd, hardware, report_info)
     report = acceptance.execute(
-        config.target, timeout, config.tests["accept"].options, cwd
+        config.target, timeout, config.tests["accept"].options, cwd, capture=capture
     )
     write_report(directory, "acceptance-report", report.to_dict(), config.output.format)
-    return report
+    export(directory, capture, report, config.target.api_key)
+    return replace(report, html_path=str(directory / "acceptance.html"))
 
 
 def run_acceptance(
-    config_path: str | Path, *, timeout: float | None = None
+    config_path: str | Path, *, timeout: float | None = None, report_info=None
 ) -> AcceptanceReport:
     path = Path(config_path)
     config = load_config(path)
@@ -37,7 +48,9 @@ def run_acceptance(
     if "{timestamp}" not in config.output.directory:
         directory = directory / stamp
     directory.mkdir(parents=True, exist_ok=False)
-    return _accept(config, directory, path.resolve().parent, timeout)
+    return _accept(
+        config, directory, path.resolve().parent, timeout, report_info=report_info
+    )
 
 
 def _timestamp() -> str:
@@ -45,13 +58,21 @@ def _timestamp() -> str:
 
 
 def _run_one(
-    config: MoziaConfig, name: str, directory: Path, cwd: Path
+    config: MoziaConfig,
+    name: str,
+    directory: Path,
+    cwd: Path,
+    *,
+    hardware=None,
+    report_info=None,
 ) -> TestRunResult:
     directory.mkdir(parents=True, exist_ok=False)
     started = monotonic()
     try:
         if name == "accept":
-            report = _accept(config, directory, cwd)
+            report = _accept(
+                config, directory, cwd, hardware=hardware, report_info=report_info
+            )
             details = (
                 {"status": Status.PASSED.value}
                 if report.passed
@@ -81,6 +102,7 @@ def run_tests(
     selected: list[str] | None = None,
     *,
     timestamp: str | None = None,
+    report_info=None,
 ) -> list[TestRunResult]:
     path = Path(config_path).resolve()
     config = load_config(path)
@@ -142,7 +164,14 @@ def run_tests(
                     )
                 )
                 continue
-            result = _run_one(config, name, root / name, path.parent)
+            result = _run_one(
+                config,
+                name,
+                root / name,
+                path.parent,
+                hardware=env.hardware,
+                report_info=report_info,
+            )
             results.append(result)
             if result.status != Status.PASSED:
                 if name == "accept":

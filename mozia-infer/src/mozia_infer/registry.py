@@ -4,7 +4,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from .acceptance import basic, context, multimodal, reliability, thinking, tools
+from .acceptance import basic, context, multimodal, probes, reliability, thinking, tools
 from .client import Client
 from .config import ConfigError, TargetConfig
 from .config.validate import integer, keys
@@ -41,6 +41,16 @@ BASIC_CHECKS = {
     "chat-stream": basic.stream,
 }
 OPTIONAL_CHECKS = {
+    "openai-error": Check(probes.missing_messages),
+    "dialog": Check(probes.dialog),
+    "history": Check(probes.history),
+    "unicode": Check(probes.unicode_echo),
+    "schema": Check(probes.schema),
+    "limit": Check(probes.limit),
+    "single-tool": Check(probes.single_tool),
+    "select-tool": Check(probes.select_tool),
+    "parallel-tool": Check(probes.parallel_tool),
+    "tool-return": Check(probes.tool_return),
     "tools": Check(tools.tools),
     "structured": Check(tools.structured),
     "multimodal": Check(

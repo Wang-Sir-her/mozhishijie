@@ -61,6 +61,9 @@ def check(client, options, cwd):
         except ValueError as exc:
             errors.append(f"{candidate}: {exc}")
         else:
+            client.record(
+                "thinking", True, {"separated": True, "present_when_disabled": False}
+            )
             return {
                 "thinking_parameter": candidate,
                 "message": f"{candidate} on/off verified",

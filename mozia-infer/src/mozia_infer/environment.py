@@ -8,7 +8,7 @@ import sys
 import tempfile
 import urllib.error
 import urllib.request
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from http.client import HTTPException
 from importlib.metadata import version
 from pathlib import Path
@@ -37,6 +37,7 @@ class EnvironmentCheck:
 @dataclass(frozen=True)
 class EnvironmentReport:
     checks: tuple[EnvironmentCheck, ...]
+    hardware: dict = field(default_factory=dict)
 
     @property
     def failed(self) -> bool:
@@ -72,11 +73,19 @@ def _check_python() -> EnvironmentCheck:
     )
 
 
-def _resources(config, cwd):
+def _resources(config, cwd, facts=None):
+    if facts is None:
+        facts = {}
     system = platform.system()
-    label = f"{system} {platform.release()} {platform.machine()}, CPU: {os.cpu_count()}"
+    facts["os"] = f"{system} {platform.release()} {platform.machine()}"
+    if os.cpu_count():
+        facts["cpu"] = f"{os.cpu_count()} logical CPUs"
+    label = f"{facts['os']}, CPU: {os.cpu_count()}"
     if hasattr(os, "sysconf"):
-        label += f", RAM: {os.sysconf('SC_PAGE_SIZE') * os.sysconf('SC_PHYS_PAGES') // 2**20} MiB"
+        ram = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")
+        label += f", RAM: {ram // 2**20} MiB"
+        if ram > 0:
+            facts["memory_gib"] = round(ram / 2**30, 3)
     yield (_fail if config.execution.require_linux and system != "Linux" else _pass)(
         "platform", label
     )
@@ -95,17 +104,21 @@ def _resources(config, cwd):
         return
     cards = inventory.devices
     models = ", ".join(dict.fromkeys(card.name for card in cards))
+    facts.update(accelerator=models, gpu_count=len(cards))
     yield _pass("gpu", f"{models} via {inventory.source}")
     if inventory.cuda:
         yield _pass("cuda", inventory.cuda)
     drivers = ", ".join(dict.fromkeys(card.driver for card in cards if card.driver))
     if drivers:
+        facts["driver"] = drivers
         yield _pass("driver", drivers)
     minimum = options.min_device_count or 1
     yield (_pass if len(cards) >= minimum else _fail)(
         "device-count", f"{len(cards)} detected, minimum {minimum}"
     )
     memory = [card.memory_gib for card in cards]
+    if len(set(memory)) == 1:
+        facts["vram_gib"] = memory[0]
     detail = ", ".join(f"#{index} {size:g}" for index, size in enumerate(memory))
     limit = options.min_device_memory_gib or 0
     if limit:
@@ -200,10 +213,11 @@ print('inference-perf',version('inference-perf'),'Python',platform.python_versio
 
 
 def preflight(config, path, names, *, probe_target=True, timeout=5):
+    hardware = {}
     checks = [
         _check_python(),
         _pass("config-file", str(path)),
-        *_resources(config, path.resolve().parent),
+        *_resources(config, path.resolve().parent, hardware),
         _check_output(config, path),
     ]
     perf = [n for n in names if n != "accept"]
@@ -229,7 +243,7 @@ def preflight(config, path, names, *, probe_target=True, timeout=5):
             if isinstance(exc, urllib.error.HTTPError):
                 exc.close()
             checks.append(_fail("target-service", str(exc)))
-    return EnvironmentReport(tuple(checks))
+    return EnvironmentReport(tuple(checks), hardware)
 
 
 def _check_output(config: MoziaConfig, config_path: Path) -> EnvironmentCheck:

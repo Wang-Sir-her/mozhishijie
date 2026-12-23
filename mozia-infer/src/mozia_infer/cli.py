@@ -44,6 +44,14 @@ def main(argv=None) -> int:
     accept = commands.add_parser("accept", help="验收模型部署能力")
     accept.add_argument("path", nargs="?", default="mozia-infer.yaml")
     accept.add_argument("--format", choices=("text", "json"), default="text")
+    for command in (accept, run):
+        command.add_argument("--report-info", type=Path, help="已脱敏的部署信息 JSON")
+        command.add_argument(
+            "--sglang-info", metavar="URL", help="从指定 SGLang 节点采集部署参数"
+        )
+    report_parser = commands.add_parser("report", help="从验收报告 JSON 生成离线 HTML")
+    report_parser.add_argument("data", type=Path)
+    report_parser.add_argument("-o", "--output", type=Path, required=True)
     archive = commands.add_parser("archive", help="archive and checksum test results")
     archive.add_argument("result_directory")
     archive.add_argument("--output", help="zip archive path")
@@ -51,6 +59,26 @@ def main(argv=None) -> int:
     verify.add_argument("archive_path")
     args = parser.parse_args(argv)
     try:
+        if args.command in ("accept", "run"):
+            from .reports.collect import load_info, sglang_info
+
+            report_info = load_info(args.report_info) if args.report_info else {}
+            if args.sglang_info:
+                report_info.update(sglang_info(args.sglang_info))
+        if args.command == "report":
+            from .reports.acceptance import load, render
+
+            if (
+                args.output.suffix.lower() != ".html"
+                or args.output.resolve() == args.data.resolve()
+            ):
+                raise ValueError("输出应为独立的 .html 文件")
+            args.output.parent.mkdir(parents=True, exist_ok=True)
+            args.output.write_text(
+                render(load(args.data)), encoding="utf-8", newline="\n"
+            )
+            print(f"created {args.output}")
+            return 0
         if args.command == "config" and args.config_command == "init":
             if Path(args.path).exists():
                 raise ConfigError(f"refusing to overwrite existing file: {args.path}")
@@ -78,7 +106,7 @@ def main(argv=None) -> int:
                 print("environment check: " + ("FAILED" if report.failed else "OK"))
             return 1 if report.failed else 0
         if args.command == "run":
-            results = run_tests(args.path, args.tests or None)
+            results = run_tests(args.path, args.tests or None, report_info=report_info)
             if args.format == "json":
                 print(
                     json.dumps(
@@ -95,10 +123,12 @@ def main(argv=None) -> int:
                 return 130
             return 0 if all(result.status == Status.PASSED for result in results) else 1
         if args.command == "accept":
-            report = run_acceptance(args.path)
+            report = run_acceptance(args.path, report_info=report_info)
             if args.format == "json":
                 print(json.dumps(report.to_dict(), ensure_ascii=False, indent=2))
             else:
+                if report.html_path:
+                    print(f"HTML: {report.html_path}")
                 for check in report.checks:
                     suffix = (
                         f" ({check.latency_ms:.1f} ms)"

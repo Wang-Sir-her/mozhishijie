@@ -2,6 +2,7 @@ import json
 import tempfile
 import threading
 import unittest
+import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest.mock import patch
@@ -9,6 +10,8 @@ from unittest.mock import patch
 import yaml
 
 from mozia_infer.registry import OPTIONAL_CHECKS, Check
+from mozia_infer.reports.acceptance import prepare, render
+from mozia_infer.reports.collect import load_info, sglang_info
 from mozia_infer.runner import run_acceptance, run_test
 
 
@@ -199,6 +202,49 @@ class AcceptanceTests(unittest.TestCase):
         self.assertEqual(report.checks[-1].message, "OK")
         self.assertEqual(report.checks[-1].name, "echo")
 
+    def test_report_exports_only_observed_fields(self):
+        info = self.path.parent / "deployment.json"
+        info.write_text(
+            json.dumps(
+                {
+                    "startup": "serve --api-key hide-me",
+                    "environment": {"OMP_NUM_THREADS": "8", "API_KEY": "hide-me"},
+                }
+            )
+        )
+        report = run_acceptance(self.path, report_info=load_info(info))
+        page = Path(report.html_path)
+        data = json.loads(page.with_suffix(".json").read_bytes())
+        self.assertEqual(page.read_text(encoding="utf-8"), render(data))
+        self.assertNotIn("hide-me", json.dumps(data))
+        self.assertEqual(data["info"]["environment"], {"OMP_NUM_THREADS": "8"})
+        self.assertEqual(
+            data["results"]["openai-stream"]["actual"],
+            {"chunks": 1, "assembled": True, "done": True},
+        )
+        self.assertEqual(data["results"]["chat"]["actual"]["finish_reason"], "missing")
+        self.assertEqual(data["results"]["chat"]["status"], "fail")
+        self.assertNotIn("openai-usage", data["results"])
+        self.assertEqual(prepare(data)["total"]["counts"]["not_run"], 40)
+
+    @patch("mozia_infer.reports.collect.urllib.request.urlopen")
+    def test_node_metadata_whitelist_large_response(self, request):
+        body = {
+            "model_path": "x" * (2**20),
+            "api_key": "secret",
+            "version": "0.5.21",
+            "tp_size": 8,
+            "context_length": 524288,
+        }
+        request.return_value.__enter__.return_value.read.return_value = json.dumps(
+            body
+        ).encode()
+        info = sglang_info("http://localhost:30000")
+        self.assertEqual(
+            info,
+            {"engine": "SGLang 0.5.21", "parallel": "服务节点 TP=8", "context": 524288},
+        )
+
     def test_both_routes_use_http(self):
         self.assertTrue(run_acceptance(self.path).passed)
         result = run_test(self.path, "accept")
@@ -207,10 +253,18 @@ class AcceptanceTests(unittest.TestCase):
             (Path(result.output_directory) / "acceptance-report.json").is_file()
         )
         self.assertFalse(result.command)
+        root = Path(result.output_directory).parent
+        with zipfile.ZipFile(root.with_suffix(".zip")) as archive:
+            data = json.loads(archive.read("accept/acceptance.json"))
+            self.assertEqual(
+                render(data).encode(), archive.read("accept/acceptance.html")
+            )
 
     def test_json_is_not_a_stream(self):
         self.server.stream = False
         report = run_acceptance(self.path)
+        data = json.loads(Path(report.html_path).with_suffix(".json").read_bytes())
+        self.assertEqual(data["results"]["openai-stream"]["status"], "fail")
         self.assertEqual(
             [check.status for check in report.checks], ["pass", "pass", "fail"]
         )

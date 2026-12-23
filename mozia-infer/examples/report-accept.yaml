@@ -1,0 +1,17 @@
+version: 1
+target:
+  base_url: ${MODEL_URL:-http://127.0.0.1:31002}
+  model: ${MODEL_NAME:-deepseek-v4.1-flash}
+  server_type: sglang
+  api_key: ${MODEL_API_KEY:-}
+execution:
+  timeout_seconds: 60
+tests:
+  accept:
+    options:
+      checks: [openai-error, dialog, history, schema, single-tool, select-tool, parallel-tool, tool-return, thinking, limit, unicode, recovery, isolation]
+      parallel: 16
+      max_tokens: 256
+output:
+  directory: ./results/{timestamp}
+  archive: true
