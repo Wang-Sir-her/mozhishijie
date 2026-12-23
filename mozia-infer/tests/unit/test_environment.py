@@ -13,6 +13,7 @@ class EnvironmentTests(unittest.TestCase):
         side_effect=[
             FileNotFoundError,
             FileNotFoundError,
+            FileNotFoundError,
             subprocess.CompletedProcess([], 0, b"--config_file", b""),
         ],
     )

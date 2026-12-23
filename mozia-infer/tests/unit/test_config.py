@@ -34,6 +34,26 @@ class ConfigTests(unittest.TestCase):
             with self.subTest(name=name), self.assertRaises(ConfigError):
                 load_config(overrides={"tests": {name: {"options": options}}})
 
+    def test_device_constraints_and_thinking_flag(self):
+        for key, value in [
+            ("min_device_count", 0),
+            ("min_device_count", True),
+            ("min_device_memory_gib", -1),
+            ("min_device_memory_gib", float("nan")),
+            ("accelerator_type", "other"),
+            ("hardware_python", " "),
+        ]:
+            with self.subTest(key=key, value=value), self.assertRaises(ConfigError):
+                load_config(overrides={"execution": {key: value}})
+        with self.assertRaises(ConfigError):
+            load_config(
+                overrides={
+                    "tests": {
+                        "accept": {"options": {"thinking_parameter": "unexpected"}}
+                    }
+                }
+            )
+
     def test_concurrent_workload_requires_worker(self):
         with self.assertRaises(ConfigError):
             load_config(

@@ -33,8 +33,16 @@ class Handler(BaseHTTPRequestHandler):
             return self._message("", tool_calls=[{"function": function}])
         if "response_format" in payload:
             return self._message('{"ok":true}')
-        if payload.get("chat_template_kwargs", {}).get("enable_thinking"):
-            return self._message("1457", reasoning_content="calculation")
+        if "chat_template_kwargs" in payload:
+            flags = payload["chat_template_kwargs"]
+            self.server.flags.append(flags)
+            if self.server.reject_unknown and self.server.parameter not in flags:
+                return self.send_error(422)
+            if flags.get(self.server.parameter) or self.server.always_on:
+                return self._message(
+                    self.server.answer, reasoning_content="calculation"
+                )
+            return self._message("1457")
         if prompt.startswith("List five"):
             return self._message("apple\npear\nbanana\npeach\ngrape")
         if prompt.startswith("Reply with only this ID:"):
@@ -61,7 +69,16 @@ class Handler(BaseHTTPRequestHandler):
 
     def _message(self, text, **values):
         self._send(
-            json.dumps({"choices": [{"message": {"content": text, **values}}]}).encode()
+            json.dumps(
+                {
+                    "choices": [
+                        {
+                            "finish_reason": self.server.finish_reason,
+                            "message": {"content": text, **values},
+                        }
+                    ]
+                }
+            ).encode()
         )
 
     def _send(self, body, mime="application/json"):
@@ -80,6 +97,12 @@ class AcceptanceTests(unittest.TestCase):
         server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         self.server = server
         server.stream = True
+        server.parameter = "enable_thinking"
+        server.always_on = False
+        server.answer = "1457"
+        server.reject_unknown = False
+        server.flags = []
+        server.finish_reason = "stop"
         worker = threading.Thread(
             target=server.serve_forever, args=(0.05,), daemon=True
         )
@@ -94,6 +117,43 @@ class AcceptanceTests(unittest.TestCase):
             f"target:\n  base_url: http://127.0.0.1:{server.server_port}/v1\n  model: demo\n",
             encoding="utf-8",
         )
+
+    def thinking_check(self, parameter="auto"):
+        doc = yaml.safe_load(self.path.read_text(encoding="utf-8"))
+        doc["tests"] = {
+            "accept": {
+                "options": {"checks": ["thinking"], "thinking_parameter": parameter}
+            }
+        }
+        self.path.write_text(yaml.safe_dump(doc), encoding="utf-8")
+        return run_acceptance(self.path).checks[-1]
+
+    def test_auto_thinking_handles_ignored_and_rejected_flags(self):
+        self.server.parameter = "thinking"
+        for rejected in (False, True):
+            self.server.reject_unknown = rejected
+            self.server.flags.clear()
+            result = self.thinking_check()
+            self.assertEqual(result.status, "pass", result.message)
+            self.assertEqual(result.to_dict()["thinking_parameter"], "thinking")
+            self.assertEqual(
+                self.server.flags,
+                [{"enable_thinking": True}, {"thinking": True}, {"thinking": False}],
+            )
+
+    def test_explicit_thinking_never_tries_another_parameter(self):
+        self.assertEqual(self.thinking_check("thinking").status, "fail")
+        self.assertEqual(self.server.flags, [{"thinking": True}])
+
+    def test_thinking_requires_both_states_and_complete_answer(self):
+        self.server.always_on = True
+        self.assertEqual(self.thinking_check().status, "fail")
+        self.server.always_on = False
+        self.server.finish_reason = "length"
+        self.assertIn("truncated", self.thinking_check().message)
+        self.server.finish_reason = "stop"
+        self.server.answer = "<think>1457</think>42"
+        self.assertIn("invalid final answer", self.thinking_check().message)
 
     def test_optional_checks_use_http_and_verify_media_answer(self):
         (self.path.parent / "image.png").write_bytes(b"fixture")

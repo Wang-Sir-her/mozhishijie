@@ -27,7 +27,21 @@ uv run mozia-infer environment examples/smoke.yaml --format json
 uv run mozia-infer run examples/smoke.yaml --format json
 ```
 
-smoke.yaml 先检查服务并验收普通对话、SSE 流式对话，再以并发 1 发送 2 个性能请求。结果位于 examples/results 下。require_linux 和 require_gpu 检查运行 CLI 的机器，同机部署时可把 require_gpu 改为 true。GPU 信息来自 nvidia-smi 或 rocm-smi，CUDA 版本来自驱动输出。verify_tls 用于 Python HTTP 探测与验收，引擎使用自身 TLS 设置。
+smoke.yaml 先检查服务并验收普通对话、SSE 流式对话，再以并发 1 发送 2 个性能请求。结果位于 examples/results 下。require_linux 和 require_gpu 检查运行 CLI 的机器，同机部署时可把 require_gpu 改为 true。加速卡检测依次尝试 nvidia-smi、rocm-smi 和 PyTorch。CUDA 版本来自 NVIDIA 驱动输出。verify_tls 用于 Python HTTP 探测与验收，引擎使用自身 TLS 设置。
+
+## DeepSeek 与 PPU 双机验收
+
+使用 [deepseek-ppu.yaml](examples/deepseek-ppu.yaml) 在两个节点分别运行硬件检查。在运行 SGLang 路由的节点执行部署验收。示例默认通过本机 31002 端口调用路由，MODEL_URL 可指定实际地址。
+
+```bash
+mozia-infer environment examples/deepseek-ppu.yaml --skip-target
+mozia-infer run examples/deepseek-ppu.yaml --format json
+```
+
+- execution.accelerator_type 接受 auto、nvidia、amd、ppu。auto 使用首个成功的探测结果。指定设备类型、设置数量或显存下限、开启 require_gpu，任一条件都会强制检查设备。默认配置下缺少设备会显示警告。
+- min_device_count 为最低设备数，min_device_memory_gib 对每张检测到的卡分别判定。示例要求每节点至少 8 张 PPU，每张至少 96 GiB。
+- hardware_python 指定能导入适配版 PyTorch 的 Python 解释器。相对路径按配置文件目录解析，默认使用 CLI 的解释器。示例可用 HARDWARE_PYTHON 覆盖。探测运行在独立进程，超时 30 秒。
+- tests.accept.options.checks 包含 thinking 时，thinking_parameter 默认用 auto，依次验证 enable_thinking 和 thinking。也可直接指定其中一个。验收检查开启和关闭时的可见推理字段或标签、正常结束标志和最终算术答案。报告的 thinking_parameter 记录通过验收的参数名。
 
 ## 测试选择
 

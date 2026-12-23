@@ -14,6 +14,10 @@ execution:
   timeout_seconds: 3600
   require_linux: false
   require_gpu: false
+  accelerator_type: auto  # auto, nvidia, amd, ppu
+  # min_device_count: 8
+  # min_device_memory_gib: 96
+  # hardware_python: /usr/local/bin/python3
   probe_target: true
 tests:
   accept:
@@ -22,6 +26,7 @@ tests:
       checks: []  # tools, structured, multimodal, thinking, repetition, context, isolation, recovery
       parallel: 3
       max_tokens: 256
+      thinking_parameter: auto  # auto, enable_thinking, thinking
       # media: sample.png
       # expected_text: blue
   matrix:

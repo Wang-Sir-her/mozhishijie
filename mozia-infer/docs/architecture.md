@@ -6,7 +6,8 @@
 | --- | --- |
 | cli.py | 解析命令、格式化输出、设置退出码 |
 | config.py | 配置模型、读取、合并、校验和模板生成 |
-| environment.py | 本地依赖、外部命令、输出目录和服务预检查 |
+| environment.py | 本地依赖、设备数量及逐卡显存门槛、外部命令、输出目录和服务预检查 |
+| hardware.py | 用 nvidia-smi、rocm-smi 或独立 PyTorch 进程识别设备并统一显存单位 |
 | runner.py | 校验任务选择、统一批次目录、分发任务、写执行摘要 |
 | executors/acceptance.py | OpenAI 兼容接口客户端、三项基础和八项扩展验收 |
 | executors/performance.py | 生成五种负载计划，调用 inference-perf，判定阈值和记录明细 |

@@ -20,6 +20,7 @@ from .artifacts import result_directory
 from .config import ConfigError, MoziaConfig, load_config
 from .executors.acceptance import Client
 from .executors.performance import build_config, engine_command, plans
+from .hardware import detect_hardware
 
 
 @dataclass(frozen=True)
@@ -71,7 +72,7 @@ def _check_python() -> EnvironmentCheck:
     )
 
 
-def _resources(config):
+def _resources(config, cwd):
     system = platform.system()
     label = f"{system} {platform.release()} {platform.machine()}, CPU: {os.cpu_count()}"
     if hasattr(os, "sysconf"):
@@ -80,49 +81,37 @@ def _resources(config):
         "platform", label
     )
     yield _pass("python-dependency", f"PyYAML {version('PyYAML')}")
-    for cmd in (
-        [
-            "nvidia-smi",
-            "--query-gpu=name,memory.total,driver_version",
-            "--format=csv,noheader",
-        ],
-        [
-            "rocm-smi",
-            "--showproductname",
-            "--showmeminfo",
-            "vram",
-            "--showdriverversion",
-        ],
-    ):
-        try:
-            info = subprocess.run(
-                cmd,
-                capture_output=True,
-                timeout=5,
-                check=True,
-                text=True,
-                errors="replace",
-            )
-            if info.stdout.strip() and "no devices" not in info.stdout.lower():
-                yield _pass("gpu", cmd[0] + " " + info.stdout.strip())
-                if cmd[0] == "nvidia-smi":
-                    banner = subprocess.run(
-                        [cmd[0]],
-                        check=False,
-                        capture_output=True,
-                        timeout=5,
-                        text=True,
-                        errors="replace",
-                    )
-                    for line in banner.stdout.splitlines():
-                        if "CUDA Version" in line:
-                            yield _pass("cuda", line.strip())
-                return
-        except (OSError, subprocess.SubprocessError):
-            continue
-    yield (_fail if config.execution.require_gpu else _warning)(
-        "gpu", "GPU information unavailable"
+    options = config.execution
+    required = (
+        options.require_gpu
+        or options.accelerator_type != "auto"
+        or options.min_device_count is not None
+        or options.min_device_memory_gib is not None
     )
+    try:
+        inventory = detect_hardware(options, cwd)
+    except RuntimeError as exc:
+        yield (_fail if required else _warning)("gpu", str(exc))
+        return
+    cards = inventory.devices
+    models = ", ".join(dict.fromkeys(card.name for card in cards))
+    yield _pass("gpu", f"{models} via {inventory.source}")
+    if inventory.cuda:
+        yield _pass("cuda", inventory.cuda)
+    drivers = ", ".join(dict.fromkeys(card.driver for card in cards if card.driver))
+    if drivers:
+        yield _pass("driver", drivers)
+    minimum = options.min_device_count or 1
+    yield (_pass if len(cards) >= minimum else _fail)(
+        "device-count", f"{len(cards)} detected, minimum {minimum}"
+    )
+    memory = [card.memory_gib for card in cards]
+    detail = ", ".join(f"#{index} {size:g}" for index, size in enumerate(memory))
+    limit = options.min_device_memory_gib or 0
+    if limit:
+        detail += f" (minimum {limit:g} GiB per device)"
+    yield (_pass if min(memory) >= limit else _fail)("device-memory", f"GiB: {detail}")
+    yield _pass("total-memory", f"{sum(memory):g} GiB")
 
 
 def _engine(config, path, names):
@@ -214,7 +203,7 @@ def preflight(config, path, names, *, probe_target=True, timeout=5):
     checks = [
         _check_python(),
         _pass("config-file", str(path)),
-        *_resources(config),
+        *_resources(config, path.resolve().parent),
         _check_output(config, path),
     ]
     perf = [n for n in names if n != "accept"]

@@ -1,0 +1,25 @@
+version: 1
+target:
+  base_url: ${MODEL_URL:-http://127.0.0.1:31002}
+  model: ${MODEL_NAME:-deepseek-v4.1-flash}
+  server_type: sglang
+  api_key: ${MODEL_API_KEY:-}
+  context_length: 524288
+execution:
+  require_linux: true
+  require_gpu: true
+  accelerator_type: ppu
+  min_device_count: 8
+  min_device_memory_gib: 96
+  hardware_python: ${HARDWARE_PYTHON:-/usr/local/bin/python3}
+tests:
+  accept:
+    enabled: true
+    options:
+      checks: [tools, structured, thinking, repetition, isolation, recovery]
+      parallel: 2
+      max_tokens: 256
+      thinking_parameter: auto
+output:
+  directory: ./results/{timestamp}
+  archive: true

@@ -35,6 +35,10 @@ class ExecutionConfig:
     probe_target: bool = True
     extra_args: tuple[str, ...] = ()
     env: dict[str, str] = field(default_factory=dict)
+    accelerator_type: str = "auto"
+    min_device_count: int | None = None
+    min_device_memory_gib: float | None = None
+    hardware_python: str | None = None
 
 
 @dataclass(frozen=True)
@@ -168,7 +172,14 @@ CHECKS = {
     "recovery",
 }
 OPTIONS = {
-    "accept": {"checks", "media", "expected_text", "parallel", "max_tokens"},
+    "accept": {
+        "checks",
+        "media",
+        "expected_text",
+        "parallel",
+        "max_tokens",
+        "thinking_parameter",
+    },
     "matrix": {"input_tokens", "output_tokens", "concurrency", "requests"},
     "capacity": {
         "rates",
@@ -299,6 +310,14 @@ def validate_options(name, options, perf, target, enabled):
         if not 2 <= _integer(options.get("parallel", 3), "parallel") <= 32:
             raise ConfigError("parallel must be 2..32")
         _integer(options.get("max_tokens", 256), "max_tokens", 1)
+        if options.get("thinking_parameter", "auto") not in (
+            "auto",
+            "enable_thinking",
+            "thinking",
+        ):
+            raise ConfigError(
+                "accept.thinking_parameter must be auto, enable_thinking or thinking"
+            )
         return
     load = perf.get("load", {})
     native = "stages" in load
@@ -496,6 +515,10 @@ def _parse(raw: dict[str, Any]) -> MoziaConfig:
             "extra_args",
             "env",
             "require_gpu",
+            "accelerator_type",
+            "min_device_count",
+            "min_device_memory_gib",
+            "hardware_python",
             "require_linux",
             "probe_target",
         },
@@ -530,6 +553,18 @@ def _parse(raw: dict[str, Any]) -> MoziaConfig:
         raise ConfigError(
             "use tests.<type>.inference_perf for engine settings, not execution.extra_args"
         )
+    accelerator = _string(
+        execution_raw.get("accelerator_type", "auto"),
+        "execution.accelerator_type",
+        True,
+    ).lower()
+    if accelerator not in {"auto", "nvidia", "amd", "ppu"}:
+        raise ConfigError("execution.accelerator_type must be auto, nvidia, amd or ppu")
+    hardware_python = execution_raw.get("hardware_python")
+    if hardware_python is not None:
+        _string(hardware_python, "execution.hardware_python", True)
+    count = execution_raw.get("min_device_count")
+    memory = execution_raw.get("min_device_memory_gib")
     execution = ExecutionConfig(
         _string(
             execution_raw.get("inference_perf_command", "inference-perf"),
@@ -542,6 +577,14 @@ def _parse(raw: dict[str, Any]) -> MoziaConfig:
         require_gpu=_boolean(
             execution_raw.get("require_gpu", False), "execution.require_gpu"
         ),
+        accelerator_type=accelerator,
+        hardware_python=hardware_python,
+        min_device_count=_integer(count, "execution.min_device_count", 1)
+        if count is not None
+        else None,
+        min_device_memory_gib=_positive(memory, "execution.min_device_memory_gib")
+        if memory is not None
+        else None,
         require_linux=_boolean(
             execution_raw.get("require_linux", False), "execution.require_linux"
         ),

@@ -24,9 +24,13 @@ class AcceptanceCheck:
     status: str
     message: str
     latency_ms: float | None = None
+    thinking_parameter: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
-        return asdict(self)
+        result = asdict(self)
+        if self.thinking_parameter is None:
+            result.pop("thinking_parameter")
+        return result
 
 
 @dataclass(frozen=True)
@@ -149,7 +153,12 @@ class Client:
         )
         if options.get("stream"):
             return {}
-        message = data["choices"][0]["message"]
+        choice = data["choices"][0]
+        if "chat_template_kwargs" in options:
+            reason = choice.get("finish_reason")
+            _require(reason != "length", "thinking response truncated at max_tokens")
+            _require(reason == "stop", "thinking response did not finish normally")
+        message = choice["message"]
         _require(isinstance(message, dict), "invalid chat message")
         if not options.get("tools"):
             _require(
@@ -244,22 +253,50 @@ def _multimodal(client, options, cwd):
     )
 
 
-def _thinking(client, limit):
+def _check_thinking(client, limit, parameter):
     for enabled in (True, False):
         message = client.chat(
-            "Calculate 31 times 47.",
+            "Calculate 31 times 47. Give the final answer as digits only.",
+            temperature=0,
             max_tokens=limit,
-            chat_template_kwargs={"enable_thinking": enabled},
+            chat_template_kwargs={parameter: enabled},
         )
-        thought = message.get("reasoning_content") or message.get("reasoning")
-        tagged = re.search(r"<think>(.*?)</think>", message["content"], re.DOTALL)
-        visible = bool(
-            isinstance(thought, str) and thought.strip() or tagged and tagged[1].strip()
+        content = message["content"]
+        tagged = re.findall(r"<think>(.*?)</think>", content, re.DOTALL)
+        answer = re.sub(r"<think>.*?</think>", "", content, flags=re.DOTALL).strip()
+        _require(
+            "<think>" not in answer and "</think>" not in answer,
+            "incomplete thinking tags",
+        )
+        fields = [message.get("reasoning_content"), message.get("reasoning"), *tagged]
+        visible = any(isinstance(field, str) and field.strip() for field in fields)
+        _require(
+            visible == enabled, f"reasoning visibility mismatch with flag={enabled}"
         )
         _require(
-            visible == enabled,
-            f"reasoning visibility mismatch for enable_thinking={enabled}",
+            re.search(r"(?<![\d-])1,?457(?!\d)", answer),
+            f"invalid final answer with flag={enabled}",
         )
+
+
+def _thinking(client, limit, parameter):
+    candidates = (
+        ("enable_thinking", "thinking") if parameter == "auto" else (parameter,)
+    )
+    errors = []
+    for candidate in candidates:
+        try:
+            _check_thinking(client, limit, candidate)
+        except urllib.error.HTTPError as exc:
+            if exc.code not in (400, 422):
+                raise
+            exc.close()
+            errors.append(f"{candidate}: HTTP {exc.code}")
+        except ValueError as exc:
+            errors.append(f"{candidate}: {exc}")
+        else:
+            return candidate
+    raise ValueError("; ".join(errors))
 
 
 def _repetition(client, limit):
@@ -354,7 +391,9 @@ def execute(
         "tools": lambda: _tools(client),
         "structured": lambda: _structured(client),
         "multimodal": lambda: _multimodal(client, options, cwd),
-        "thinking": lambda: _thinking(client, limit),
+        "thinking": lambda: _thinking(
+            client, limit, options.get("thinking_parameter", "auto")
+        ),
         "repetition": lambda: _repetition(client, limit),
         "context": lambda: _context(client),
         "isolation": lambda: _isolation(client, options.get("parallel", 3)),
@@ -368,9 +407,13 @@ def execute(
         *options.get("checks", []),
     ):
         start = time.monotonic()
+        parameter = None
         try:
-            cases[name]()
+            result = cases[name]()
             status, message = "pass", "ok"
+            if name == "thinking":
+                parameter = result
+                message = f"{parameter} on/off verified"
         except (
             OSError,
             HTTPException,
@@ -384,6 +427,8 @@ def execute(
                 exc.close()
             status, message = "fail", str(exc) or type(exc).__name__
         checks.append(
-            AcceptanceCheck(name, status, message, (time.monotonic() - start) * 1000)
+            AcceptanceCheck(
+                name, status, message, (time.monotonic() - start) * 1000, parameter
+            )
         )
     return AcceptanceReport(tuple(checks), client.model, target.base_url)
