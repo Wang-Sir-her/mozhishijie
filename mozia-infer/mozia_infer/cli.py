@@ -4,6 +4,7 @@ import sys
 from pathlib import Path
 import yaml
 from .config import ConfigError, load_config, render_config, write_example_config
+from .environment import run_environment_check
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="mozia-infer")
@@ -13,15 +14,28 @@ def main(argv=None) -> int:
     init = sub.add_parser("init"); init.add_argument("path", nargs="?", default="mozia-infer.yaml")
     validate = sub.add_parser("validate"); validate.add_argument("path", nargs="?", default="mozia-infer.yaml")
     show = sub.add_parser("show"); show.add_argument("path", nargs="?", default="mozia-infer.yaml"); show.add_argument("--format", choices=("json", "yaml"), default="yaml")
+    environment = commands.add_parser("environment", help="check the local test environment")
+    environment.add_argument("path", nargs="?", default="mozia-infer.yaml")
+    environment.add_argument("--format", choices=("text", "json"), default="text")
+    environment.add_argument("--skip-target", action="store_true", help="skip the model service connectivity probe")
     args = parser.parse_args(argv)
     try:
-        if args.config_command == "init":
+        if args.command == "config" and args.config_command == "init":
             if Path(args.path).exists(): raise ConfigError(f"refusing to overwrite existing file: {args.path}")
             write_example_config(args.path); print(f"created {args.path}")
-        elif args.config_command == "validate":
+        elif args.command == "config" and args.config_command == "validate":
             cfg = load_config(args.path); print(f"valid configuration: {args.path} ({sum(x.enabled for x in cfg.tests.values())} enabled test types)")
-        else:
+        elif args.command == "config":
             data = render_config(load_config(args.path)); print(json.dumps(data, ensure_ascii=False, indent=2) if args.format == "json" else yaml.safe_dump(data, allow_unicode=True, sort_keys=False))
+        if args.command == "environment":
+            report = run_environment_check(args.path, probe_target=not args.skip_target)
+            if args.format == "json":
+                print(json.dumps(report.to_dict(), ensure_ascii=False, indent=2))
+            else:
+                for check in report.checks:
+                    print(f"[{check.status.upper()}] {check.name}: {check.message}")
+                print("environment check: " + ("FAILED" if report.failed else "OK"))
+            return 1 if report.failed else 0
         return 0
     except (ConfigError, OSError, yaml.YAMLError) as exc:
         print(f"mozia-infer: error: {exc}", file=sys.stderr); return 2
