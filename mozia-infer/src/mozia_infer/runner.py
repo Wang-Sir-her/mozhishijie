@@ -1,43 +1,24 @@
 """Select tests once, dispatch them and record their results."""
 
-import json
 import zipfile
-from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from time import monotonic
-from typing import Any
 from uuid import uuid4
 
-import yaml
-
+from . import acceptance
 from .artifacts import archive_results, result_directory, write_json, write_report
 from .config import ConfigError, MoziaConfig, load_config, redact
 from .environment import preflight
-from .executors import acceptance, performance
-from .validation import verify_archive
-
-
-@dataclass(frozen=True)
-class TestRunResult:
-    test_type: str
-    status: str
-    output_directory: str
-    duration_seconds: float
-    command: tuple[str, ...] = ()
-    return_code: int | None = None
-    stdout_file: str | None = None
-    stderr_file: str | None = None
-    error: str | None = None
-    category: str | None = None
-
-    def to_dict(self) -> dict[str, Any]:
-        return asdict(self) | {"command": list(self.command)}
+from .performance import engine as performance
+from .registry import PERFORMANCE_TESTS
+from .results import AcceptanceReport, ErrorType, Status, TestRunResult, failure
+from .validation import report_issues, verify_archive
 
 
 def _accept(
     config: MoziaConfig, directory: Path, cwd: Path, timeout: float | None = None
-) -> acceptance.AcceptanceReport:
+) -> AcceptanceReport:
     timeout = timeout or min(config.execution.timeout_seconds, 30)
     report = acceptance.execute(
         config.target, timeout, config.tests["accept"].options, cwd
@@ -48,7 +29,7 @@ def _accept(
 
 def run_acceptance(
     config_path: str | Path, *, timeout: float | None = None
-) -> acceptance.AcceptanceReport:
+) -> AcceptanceReport:
     path = Path(config_path)
     config = load_config(path)
     stamp = _timestamp()
@@ -71,26 +52,20 @@ def _run_one(
     try:
         if name == "accept":
             report = _accept(config, directory, cwd)
-            details = {"status": "passed" if report.passed else "failed"}
-            if not report.passed:
-                details["error"] = "deployment checks failed (see acceptance-report)"
-        else:
-            details = performance.execute(config, name, directory, cwd)
-    except (OSError, ValueError, TypeError, KeyError, OverflowError) as exc:
-        details = {"status": "failed", "error": str(exc)}
-    if details.get("error"):
-        if details["status"] == "timeout":
-            details["category"] = "timeout"
-        elif name == "accept":
-            details["category"] = "acceptance"
-        elif details.get("return_code") == 0:
-            details["category"] = (
-                "validation"
-                if "invalid performance" in details["error"]
-                else "threshold"
+            details = (
+                {"status": Status.PASSED.value}
+                if report.passed
+                else failure(
+                    ErrorType.ACCEPTANCE,
+                    "deployment checks failed (see acceptance-report)",
+                )
             )
         else:
-            details["category"] = "execution"
+            details = performance.execute(config, name, directory, cwd)
+    except ConfigError as exc:
+        details = failure(ErrorType.CONFIG, str(exc))
+    except (OSError, ValueError, TypeError, KeyError, OverflowError) as exc:
+        details = failure(ErrorType.EXECUTION, str(exc))
     result = TestRunResult(
         name,
         output_directory=str(directory),
@@ -99,45 +74,6 @@ def _run_one(
     )
     write_report(directory, "run-summary", result.to_dict(), config.output.format)
     return result
-
-
-def _report_issues(results, fmt):
-    issues = []
-    for item in results:
-        if item.status != "passed":
-            issues.append(f"{item.test_type}: {item.error}")
-            continue
-        folder = Path(item.output_directory)
-        try:
-            parse = yaml.safe_load if fmt == "yaml" else json.loads
-            saved = parse((folder / f"run-summary.{fmt}").read_text(encoding="utf-8"))
-            if saved != item.to_dict():
-                issues.append(f"{item.test_type}: inconsistent run summary")
-            if item.test_type == "accept":
-                report = parse(
-                    (folder / f"acceptance-report.{fmt}").read_text(encoding="utf-8")
-                )
-                checks = report["checks"]
-                if (
-                    not report["passed"]
-                    or not checks
-                    or not all(c["status"] == "pass" for c in checks)
-                ):
-                    issues.append("inconsistent acceptance report")
-            else:
-                summary = json.loads(
-                    (folder / "performance-summary.json").read_text(encoding="utf-8")
-                )
-                if (
-                    item.return_code != 0
-                    or summary["status"] != "passed"
-                    or not summary["cases"]
-                    or len(summary["cases"]) != summary["planned"]
-                ):
-                    issues.append(f"{item.test_type}: inconsistent performance result")
-        except (OSError, KeyError, ValueError, TypeError, yaml.YAMLError) as exc:
-            issues.append(f"{item.test_type}: invalid result ({type(exc).__name__})")
-    return issues
 
 
 def run_tests(
@@ -181,12 +117,12 @@ def run_tests(
         env = preflight(config, path, names, probe_target=config.execution.probe_target)
         write_report(root, "environment", env.to_dict(), fmt)
         if env.failed:
-            blocked = "preflight"
+            blocked = ErrorType.PREFLIGHT.value
             reason = ", ".join(c.name for c in env.checks if c.status == "fail")
             results.append(
                 TestRunResult(
                     "environment",
-                    "failed",
+                    Status.FAILED.value,
                     str(root),
                     0,
                     error=reason,
@@ -198,7 +134,7 @@ def run_tests(
                 results.append(
                     TestRunResult(
                         name,
-                        "skipped",
+                        Status.SKIPPED.value,
                         str(root),
                         0,
                         error=f"blocked by {blocked}",
@@ -208,35 +144,43 @@ def run_tests(
                 continue
             result = _run_one(config, name, root / name, path.parent)
             results.append(result)
-            if result.status != "passed" and name in {"accept", "stress"}:
-                blocked = "acceptance" if name == "accept" else "stress"
+            if result.status != Status.PASSED:
+                if name == "accept":
+                    blocked = ErrorType.ACCEPTANCE.value
+                elif PERFORMANCE_TESTS[name].block_on_failure:
+                    blocked = name
     except KeyboardInterrupt:
         results.append(
             TestRunResult(
                 "run",
-                "cancelled",
+                Status.CANCELLED.value,
                 str(root),
                 0,
                 error="interrupted",
-                category="cancelled",
+                category=ErrorType.CANCELLED.value,
             )
         )
     except (OSError, ValueError, TypeError, KeyError) as exc:
         results.append(
             TestRunResult(
-                "run", "failed", str(root), 0, error=str(exc), category="execution"
+                "run",
+                Status.FAILED.value,
+                str(root),
+                0,
+                error=str(exc),
+                category=ErrorType.EXECUTION.value,
             )
         )
-    issues = _report_issues(results, fmt)
-    if issues and all(r.status == "passed" for r in results):
+    issues = report_issues(results, fmt)
+    if issues and all(r.status == Status.PASSED.value for r in results):
         results.append(
             TestRunResult(
                 "validation",
-                "failed",
+                Status.FAILED.value,
                 str(root),
                 0,
                 error=str(issues),
-                category="validation",
+                category=ErrorType.VALIDATION.value,
             )
         )
     write_report(
@@ -246,7 +190,10 @@ def run_tests(
         "run_id": run_id,
         "started_at": started,
         "ended_at": datetime.now(timezone.utc).isoformat(),
-        "status": next((r.status for r in results if r.status != "passed"), "passed"),
+        "status": next(
+            (r.status for r in results if r.status != Status.PASSED.value),
+            Status.PASSED.value,
+        ),
         "results": [r.to_dict() for r in results],
     }
     write_report(root, "run", batch, fmt)
@@ -270,17 +217,21 @@ def run_tests(
             results.append(
                 TestRunResult(
                     "archive",
-                    "failed",
+                    Status.FAILED.value,
                     str(root),
                     0,
                     error=str(exc),
-                    category="archive",
+                    category=ErrorType.ARCHIVE.value,
                 )
             )
             write_report(
                 root,
                 "run",
-                batch | {"status": "failed", "results": [r.to_dict() for r in results]},
+                batch
+                | {
+                    "status": Status.FAILED.value,
+                    "results": [r.to_dict() for r in results],
+                },
                 fmt,
             )
     return results
@@ -290,4 +241,4 @@ def run_test(
     config_path: str | Path, test_type: str, *, timestamp: str | None = None
 ) -> TestRunResult:
     results = run_tests(config_path, [test_type], timestamp=timestamp)
-    return next((r for r in results if r.status != "passed"), results[-1])
+    return next((r for r in results if r.status != Status.PASSED.value), results[-1])

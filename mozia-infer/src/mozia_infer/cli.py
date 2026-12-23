@@ -8,6 +8,7 @@ import yaml
 from .artifacts import archive_results
 from .config import ConfigError, load_config, render_config, write_example_config
 from .environment import run_environment_check
+from .results import Status
 from .runner import run_acceptance, run_tests
 from .validation import verify_archive
 
@@ -90,9 +91,9 @@ def main(argv=None) -> int:
                 )
                 if result.error:
                     print(f"{result.test_type}: {result.error}", file=sys.stderr)
-            if any(row.status == "cancelled" for row in results):
+            if any(row.status == Status.CANCELLED for row in results):
                 return 130
-            return 0 if all(result.status == "passed" for result in results) else 1
+            return 0 if all(result.status == Status.PASSED for result in results) else 1
         if args.command == "accept":
             report = run_acceptance(args.path)
             if args.format == "json":

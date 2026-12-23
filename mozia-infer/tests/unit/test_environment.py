@@ -17,7 +17,7 @@ class EnvironmentTests(unittest.TestCase):
             subprocess.CompletedProcess([], 0, b"--config_file", b""),
         ],
     )
-    @patch("mozia_infer.executors.performance.shutil.which", return_value="engine")
+    @patch("mozia_infer.performance.engine.shutil.which", return_value="engine")
     def test_engine_available_without_target_probe(self, which, run):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "config.yaml"
@@ -32,7 +32,7 @@ class EnvironmentTests(unittest.TestCase):
                 {check.status for check in report.checks if check.required}, {"pass"}
             )
 
-    @patch("mozia_infer.executors.performance.shutil.which", return_value=None)
+    @patch("mozia_infer.performance.engine.shutil.which", return_value=None)
     def test_source_checkout_does_not_replace_executable(self, which):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "config.yaml"

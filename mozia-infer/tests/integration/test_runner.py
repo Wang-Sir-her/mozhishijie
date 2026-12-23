@@ -8,7 +8,10 @@ from unittest.mock import patch
 
 import yaml
 
-from mozia_infer.config import ConfigError
+from mozia_infer.config import ConfigError, load_config
+from mozia_infer.performance.common import Strategy, constant
+from mozia_infer.registry import PERFORMANCE_TESTS
+from mozia_infer.results import ErrorType, failure
 from mozia_infer.runner import run_test, run_tests
 from mozia_infer.validation import verify_archive
 
@@ -42,6 +45,40 @@ class RunnerTests(unittest.TestCase):
         config = yaml.safe_load(self.path.read_text(encoding="utf-8"))
         config.update(sections)
         self.path.write_text(yaml.safe_dump(config), encoding="utf-8")
+
+    def test_new_strategy_needs_only_a_registry_entry(self):
+        class Probe(Strategy):
+            options = frozenset({"duration"})
+            block_on_failure = True
+
+            def validate(self, options, perf, target, enabled):
+                if enabled and options.get("duration") != 2:
+                    raise ConfigError("expected two seconds")
+
+            def build_plans(self, config, options, cwd, root):
+                yield {"probe": True}, {"load": constant(1, options["duration"])}
+
+            def evaluate(self, config, options, summary, failed):
+                return failed or failure(ErrorType.VALIDATION, "指标不一致")
+
+        self.configure()
+        with patch.dict(PERFORMANCE_TESTS, {"probe": Probe()}):
+            self.update(tests={"probe": {}})
+            with self.assertRaisesRegex(ConfigError, "two seconds"):
+                load_config(self.path)
+            self.update(tests={"probe": {"options": {"duration": 2}}, "matrix": {}})
+            probe, blocked = run_tests(self.path, ["probe", "matrix"])
+        self.assertEqual(
+            (probe.status, probe.category, probe.return_code),
+            ("failed", "validation", 0),
+        )
+        self.assertEqual((blocked.status, blocked.category), ("skipped", "probe"))
+        settings = yaml.safe_load(
+            (Path(probe.output_directory) / "inference-perf.yaml").read_text(
+                encoding="utf-8"
+            )
+        )
+        self.assertEqual(settings["load"]["stages"][0]["duration"], 2)
 
     def test_matrix_product_yaml_archive_and_secret(self):
         self.configure()

@@ -17,10 +17,10 @@ from typing import Any
 import yaml
 
 from .artifacts import result_directory
+from .client import Client
 from .config import ConfigError, MoziaConfig, load_config
-from .executors.acceptance import Client
-from .executors.performance import build_config, engine_command, plans
 from .hardware import detect_hardware
+from .performance.engine import build_config, engine_command, plans
 
 
 @dataclass(frozen=True)

@@ -72,4 +72,4 @@ run 写入配置快照、环境报告、任务目录、validation-report 和 run
 
 命令结果写入 stdout，诊断写入 stderr。退出码 0 表示成功，1 表示检查或测试失败，2 表示输入或文件操作错误，130 表示中断。引擎日志位于用例的 stdout.log 与 stderr.log。配置快照隐藏密钥、环境变量值和额外命令参数。原始引擎报告可能含请求内容，分享前请检查。
 
-[目录职责与迁移说明](docs/architecture.md)
+[目录职责、扩展测试与 Python 导入说明](docs/architecture.md)

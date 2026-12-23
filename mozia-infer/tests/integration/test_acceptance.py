@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 import yaml
 
+from mozia_infer.registry import OPTIONAL_CHECKS, Check
 from mozia_infer.runner import run_acceptance, run_test
 
 
@@ -181,6 +182,22 @@ class AcceptanceTests(unittest.TestCase):
         options.update(checks=["multimodal"], expected_text="yellow")
         self.path.write_text(yaml.safe_dump(document), encoding="utf-8")
         self.assertFalse(run_acceptance(self.path).passed)
+
+    def test_registered_check_uses_shared_client_and_custom_option(self):
+        def echo(client, options, cwd):
+            answer = client.chat(options["question"])
+            return {"message": answer["content"]}
+
+        data = yaml.safe_load(self.path.read_text(encoding="utf-8"))
+        data["tests"] = {
+            "accept": {"options": {"checks": ["echo"], "question": "Say OK"}}
+        }
+        self.path.write_text(yaml.safe_dump(data), encoding="utf-8")
+        with patch.dict(OPTIONAL_CHECKS, {"echo": Check(echo, options=("question",))}):
+            report = run_acceptance(self.path)
+        self.assertTrue(report.passed)
+        self.assertEqual(report.checks[-1].message, "OK")
+        self.assertEqual(report.checks[-1].name, "echo")
 
     def test_both_routes_use_http(self):
         self.assertTrue(run_acceptance(self.path).passed)

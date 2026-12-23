@@ -6,6 +6,8 @@ import zipfile
 import zlib
 from pathlib import Path
 
+import yaml
+
 from .artifacts import MANIFEST_NAME, digest
 
 
@@ -198,3 +200,42 @@ def verify_archive(archive_path: str | Path) -> tuple[bool, list[str]]:
     ) as exc:
         return False, [f"invalid archive or manifest: {exc}"]
     return not errors, errors
+
+
+def report_issues(results, fmt):
+    issues = []
+    for item in results:
+        if item.status != "passed":
+            issues.append(f"{item.test_type}: {item.error}")
+            continue
+        folder = Path(item.output_directory)
+        try:
+            parse = yaml.safe_load if fmt == "yaml" else json.loads
+            saved = parse((folder / f"run-summary.{fmt}").read_text(encoding="utf-8"))
+            if saved != item.to_dict():
+                issues.append(f"{item.test_type}: inconsistent run summary")
+            if item.test_type == "accept":
+                report = parse(
+                    (folder / f"acceptance-report.{fmt}").read_text(encoding="utf-8")
+                )
+                checks = report["checks"]
+                if (
+                    not report["passed"]
+                    or not checks
+                    or not all(c["status"] == "pass" for c in checks)
+                ):
+                    issues.append("inconsistent acceptance report")
+            else:
+                summary = json.loads(
+                    (folder / "performance-summary.json").read_text(encoding="utf-8")
+                )
+                if (
+                    item.return_code != 0
+                    or summary["status"] != "passed"
+                    or not summary["cases"]
+                    or len(summary["cases"]) != summary["planned"]
+                ):
+                    issues.append(f"{item.test_type}: inconsistent performance result")
+        except (OSError, KeyError, ValueError, TypeError, yaml.YAMLError) as exc:
+            issues.append(f"{item.test_type}: invalid result ({type(exc).__name__})")
+    return issues
