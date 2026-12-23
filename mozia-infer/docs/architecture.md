@@ -9,6 +9,7 @@
 | 需求 | 文件 | 职责 |
 | --- | --- | --- |
 | 修改命令行 | `cli.py` | 解析参数、输出文本或 JSON、返回退出码 |
+| 修改验收报告 | `reports/` | 校验报告输入，按固定套件汇总用例状态，通过 Jinja2 渲染离线 HTML |
 | 新增通用配置 | `config/models.py`、`loader.py`、`validate.py` | 定义数据结构，读取与合并 YAML，校验字段及引擎参数 |
 | 新增测试类型或验收项 | `registry.py` | 注册性能策略、基础验收和可选验收，供配置和执行代码共同使用 |
 | 检查机器与服务 | `environment.py`、`hardware.py` | 检查命令、目录和目标服务，通过 nvidia-smi、rocm-smi 或 PyTorch 获取设备数量和逐卡显存 |
