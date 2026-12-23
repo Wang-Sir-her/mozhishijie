@@ -10,6 +10,8 @@ from pathlib import Path
 from typing import Any
 
 from .config import ConfigError, load_config
+from .adapters.http import OpenAICompatibleClient
+from .services.acceptance import DeploymentAcceptanceService
 
 
 @dataclass(frozen=True)
@@ -83,7 +85,8 @@ def _check_chat(config, timeout: float, streaming: bool) -> AcceptanceCheck:
 def run_acceptance(config_path: str | Path, *, timeout: float | None = None) -> AcceptanceReport:
     config = load_config(config_path)
     request_timeout = timeout or min(float(config.execution.timeout_seconds), 30.0)
-    checks = (_check_models(config, request_timeout), _check_chat(config, request_timeout, False), _check_chat(config, request_timeout, True))
+    raw = DeploymentAcceptanceService(OpenAICompatibleClient(config.target.base_url, config.target.verify_tls, request_timeout), config.target.model).run()
+    checks = tuple(AcceptanceCheck(item["name"], item["status"], item["message"], item.get("latency_ms")) for item in raw["checks"])
     report = AcceptanceReport(checks, config.target.model, config.target.base_url)
     output = Path(config.output.directory.replace("{timestamp}", time.strftime("%Y%m%d-%H%M%S")))
     if not output.is_absolute(): output = Path(config_path).resolve().parent / output

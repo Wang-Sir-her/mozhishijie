@@ -3,7 +3,6 @@ from __future__ import annotations
 import json
 import os
 import shlex
-import subprocess
 import sys
 from dataclasses import asdict, dataclass
 from datetime import datetime
@@ -14,6 +13,7 @@ import yaml
 
 from .config import ConfigError, MoziaConfig, load_config, render_config
 from .config.model import TestConfig
+from .adapters.process import CommandRunner
 
 
 @dataclass(frozen=True)
@@ -92,15 +92,8 @@ def run_test(config_path: str | Path, test_type: str, *, timestamp: str | None =
     return_code: int | None = None
     error: str | None = None
     status = "failed"
-    try:
-        with stdout_file.open("w", encoding="utf-8") as stdout, stderr_file.open("w", encoding="utf-8") as stderr:
-            process = subprocess.run(command, cwd=source_root if source_root.is_dir() else None, env=env, stdout=stdout, stderr=stderr, timeout=config.execution.timeout_seconds, check=False)
-            return_code = process.returncode
-            status = "passed" if return_code == 0 else "failed"
-    except FileNotFoundError as exc:
-        error = str(exc)
-    except subprocess.TimeoutExpired:
-        status, error = "timeout", f"test exceeded timeout of {config.execution.timeout_seconds} seconds"
+    process_result = CommandRunner().run(command, cwd=source_root if source_root.is_dir() else None, env=env, timeout=config.execution.timeout_seconds, stdout_path=stdout_file, stderr_path=stderr_file)
+    return_code, status, error = process_result.return_code, process_result.status, process_result.error
     result = TestRunResult(test_type, status, command, str(output_directory), return_code, datetime.now().timestamp() - started, str(stdout_file), str(stderr_file), error)
     (output_directory / "run-summary.json").write_text(json.dumps(result.to_dict(), ensure_ascii=False, indent=2), encoding="utf-8")
     return result
