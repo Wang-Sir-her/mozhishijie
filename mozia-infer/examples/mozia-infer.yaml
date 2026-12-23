@@ -1,0 +1,36 @@
+version: 1
+project: mozia-infer
+target:
+  base_url: http://127.0.0.1:8000
+  model: Qwen/Qwen3-8B
+  api_type: chat
+  server_type: vllm
+  verify_tls: true
+execution:
+  inference_perf_command: inference-perf
+  timeout_seconds: 3600
+  extra_args: []
+  env: {}
+tests:
+  accept:
+    enabled: true
+    inference_perf: {}
+  matrix:
+    enabled: false
+    inference_perf: {}
+  capacity:
+    enabled: false
+    inference_perf: {}
+  stress:
+    enabled: false
+    inference_perf: {}
+  soak:
+    enabled: false
+    inference_perf: {}
+  replay:
+    enabled: false
+    inference_perf: {}
+output:
+  directory: ./results/{timestamp}
+  format: json
+  keep_raw: true

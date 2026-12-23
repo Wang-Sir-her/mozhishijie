@@ -6,6 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "mozia-infer"
 version = "0.1.0"
 description = "Mozia model inference test orchestration CLI"
+readme = "README.md"
 requires-python = ">=3.10"
 dependencies = ["PyYAML>=6.0"]
 
@@ -13,4 +14,9 @@ dependencies = ["PyYAML>=6.0"]
 mozia-infer = "mozia_infer.cli:main"
 
 [tool.setuptools.packages.find]
+where = ["src"]
 include = ["mozia_infer*"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
