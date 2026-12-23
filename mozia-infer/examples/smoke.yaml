@@ -1,0 +1,30 @@
+version: 1
+project: mozia-infer
+target:
+  base_url: ${MODEL_URL:-http://127.0.0.1:8000}
+  model: ${MODEL_NAME:-Qwen/Qwen3-8B}
+  api_key: ${MODEL_API_KEY:-}
+  server_type: vllm
+  api_type: chat
+  tokenizer: ${MODEL_TOKENIZER:-}
+  verify_tls: true
+execution:
+  inference_perf_command: ${INFERENCE_PERF:-inference-perf}
+  require_linux: true
+  require_gpu: false  # 远程压测客户端可无 GPU，同机部署时可改为 true
+  probe_target: true
+  timeout_seconds: 300
+tests:
+  accept: {enabled: true}
+  matrix:
+    enabled: true
+    options:
+      input_tokens: [64]
+      output_tokens: [16]
+      concurrency: [1]
+      requests: 2
+      max_error_rate: 0
+output:
+  directory: ./results/{timestamp}
+  archive: true
+  keep_raw: true

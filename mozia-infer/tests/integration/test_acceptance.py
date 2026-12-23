@@ -2,9 +2,11 @@ import json
 import tempfile
 import threading
 import unittest
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest.mock import patch
+
+import yaml
 
 from mozia_infer.runner import run_acceptance, run_test
 
@@ -19,6 +21,36 @@ class Handler(BaseHTTPRequestHandler):
         if self.path != "/v1/chat/completions":
             return self.send_error(404)
         payload = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        prompt = payload["messages"][0]["content"]
+        if payload["max_tokens"] < 0:
+            return self.send_error(422)
+        if isinstance(prompt, list):
+            if prompt[1]["image_url"]["url"].startswith("data:image/png;base64,"):
+                return self._message("Blue")
+            return self.send_error(422)
+        if "tools" in payload:
+            function = {"name": "weather", "arguments": json.dumps({"city": "Beijing"})}
+            return self._message("", tool_calls=[{"function": function}])
+        if "response_format" in payload:
+            return self._message('{"ok":true}')
+        if payload.get("chat_template_kwargs", {}).get("enable_thinking"):
+            return self._message("1457", reasoning_content="calculation")
+        if prompt.startswith("List five"):
+            return self._message("apple\npear\nbanana\npeach\ngrape")
+        if prompt.startswith("Reply with only this ID:"):
+            return self._message(prompt.split()[-1])
+        if prompt.startswith(" x"):
+            tokens = prompt.count(" x") + 12
+            if tokens + payload["max_tokens"] > 128:
+                return self.send_error(400)
+            return self._send(
+                json.dumps(
+                    {
+                        "usage": {"prompt_tokens": tokens},
+                        "choices": [{"message": {"content": "x"}}],
+                    }
+                ).encode()
+            )
         if payload["stream"] and self.server.stream:
             self._send(
                 b'data: {"choices":[{"delta":{"content":"OK"}}]}\n\ndata: [DONE]\n\n',
@@ -26,6 +58,11 @@ class Handler(BaseHTTPRequestHandler):
             )
         else:
             self._send(b'{"choices":[{"message":{"content":"OK"}}]}')
+
+    def _message(self, text, **values):
+        self._send(
+            json.dumps({"choices": [{"message": {"content": text, **values}}]}).encode()
+        )
 
     def _send(self, body, mime="application/json"):
         self.send_response(200)
@@ -40,7 +77,7 @@ class Handler(BaseHTTPRequestHandler):
 
 class AcceptanceTests(unittest.TestCase):
     def setUp(self):
-        server = HTTPServer(("127.0.0.1", 0), Handler)
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         self.server = server
         server.stream = True
         worker = threading.Thread(
@@ -57,6 +94,33 @@ class AcceptanceTests(unittest.TestCase):
             f"target:\n  base_url: http://127.0.0.1:{server.server_port}/v1\n  model: demo\n",
             encoding="utf-8",
         )
+
+    def test_optional_checks_use_http_and_verify_media_answer(self):
+        (self.path.parent / "image.png").write_bytes(b"fixture")
+        document = yaml.safe_load(self.path.read_text(encoding="utf-8"))
+        document["target"]["context_length"] = 128
+        options = {
+            "media": "image.png",
+            "expected_text": "blue",
+            "checks": [
+                "tools",
+                "structured",
+                "thinking",
+                "repetition",
+                "multimodal",
+                "isolation",
+                "context",
+                "recovery",
+            ],
+        }
+        document["tests"] = {"accept": {"options": options}}
+        self.path.write_text(yaml.safe_dump(document), encoding="utf-8")
+        report = run_acceptance(self.path)
+        self.assertTrue(report.passed, report.checks)
+        self.assertEqual(len(report.checks), 11)
+        options.update(checks=["multimodal"], expected_text="yellow")
+        self.path.write_text(yaml.safe_dump(document), encoding="utf-8")
+        self.assertFalse(run_acceptance(self.path).passed)
 
     def test_both_routes_use_http(self):
         self.assertTrue(run_acceptance(self.path).passed)

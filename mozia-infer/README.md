@@ -12,15 +12,50 @@ uv run python -m unittest discover -s tests -v
 
 也可以用 python -m pip install -e . 安装，随后直接执行 mozia-infer。迁移到 src 布局后请重新安装。示例见 [examples/mozia-infer.yaml](examples/mozia-infer.yaml)。
 
-修改服务地址和模型名后，用 mozia-infer accept 执行部署验收。用 mozia-infer run mozia-infer.yaml 批量执行启用项。配置初始化时仅启用 accept。性能测试需要单独安装 inference-perf 并在 YAML 中启用对应项，配置其负载与数据。当前配套引擎要求 Python 3.12+，可以通过 execution.inference_perf_command 指向独立环境中的可执行文件。
+## 首轮 Linux 实机测试
+
+配套的 inference-perf 0.7.1 使用 Python 3.12+。在 mozia-infer 目录中执行以下命令，示例按同级目录安装引擎。将 MODEL_NAME 设为 /v1/models 返回的部署名。使用本地分词器时填写 MODEL_TOKENIZER，鉴权时通过环境变量 MODEL_API_KEY 传入密钥。
 
 ```bash
-mozia-infer accept mozia-infer.yaml --format json
-mozia-infer run mozia-infer.yaml matrix
-mozia-infer archive results --output results.zip
-mozia-infer verify results.zip
+uv venv --python 3.12 .venv-perf
+uv pip install --python .venv-perf/bin/python ../inference-perf
+export INFERENCE_PERF="$PWD/.venv-perf/bin/inference-perf"
+export MODEL_URL=http://127.0.0.1:8000
+export MODEL_NAME=Qwen/Qwen3-8B
+uv run mozia-infer config validate examples/smoke.yaml
+uv run mozia-infer environment examples/smoke.yaml --format json
+uv run mozia-infer run examples/smoke.yaml --format json
 ```
 
-结果写入 stdout，命令诊断写入 stderr。退出码 0 表示成功，1 表示检查或测试失败，2 表示输入或文件操作错误。外部引擎的输出保存在对应任务的 stdout.log 和 stderr.log。运行目录可能包含模型输入和凭据，请在分享归档前检查内容。
+smoke.yaml 先检查服务并验收普通对话、SSE 流式对话，再以并发 1 发送 2 个性能请求。结果位于 examples/results 下。require_linux 和 require_gpu 检查运行 CLI 的机器，同机部署时可把 require_gpu 改为 true。GPU 信息来自 nvidia-smi 或 rocm-smi，CUDA 版本来自驱动输出。verify_tls 用于 Python HTTP 探测与验收，引擎使用自身 TLS 设置。
+
+## 测试选择
+
+完整示例 examples/mozia-infer.yaml 默认启用 accept。配置 tests 后只执行列出且启用的项目。修改 enabled 后可在 run 的配置路径后指定项目名。启用 accept 后，批次会先验收，预检或验收失败会跳过后续任务。独立命令 accept 直接执行验收并写报告。使用 run 生成完整批次和归档。
+
+| 项目 | 配置与判定 |
+| --- | --- |
+| accept | 基础三项为模型列表、对话、流式内容与结束标志。options.checks 可添加下表中的检查 |
+| matrix | 对输入长度、输出长度、并发数做笛卡尔积，requests 为每组总请求数 |
+| capacity | 按 rates 和 seconds 或 concurrency 和 requests 逐档测试。slo 单位为秒。以达标请求数除以提交请求数，与 min_attainment 比较，报告实测最高合格档位 |
+| stress | 递增 rates，max_rate 控制上限，某档失败后停止加压。启用 probe_target 时对真实服务发起恢复探测。压力测试失败会跳过批次剩余任务 |
+| soak | 按 window_seconds 分窗，对照首窗计算吞吐和延迟的最大相对变化，超过 max_drift 失败。每窗各启一个引擎进程，窗口间有启动间隔 |
+| replay | 使用 trace.csv 的时间戳和输入输出长度生成随机请求。可指定 speed 倍速或 interval_ms 固定间隔。核对回放请求数与行数 |
+
+| 扩展验收 | 检查内容 |
+| --- | --- |
+| tools / structured | 核对函数名和参数，校验严格 JSON Schema 输出 |
+| multimodal | 用 media 指定本地 PNG、JPEG、WebP、WAV、MP3，expected_text 可核对回答中的关键词 |
+| thinking / repetition | 对照开关检查服务返回的推理字段或标签，检查列表中的重复行与重复片段 |
+| context | 依据 target.context_length 和 usage.prompt_tokens 探测临界请求，验证超限时返回 400、413 或 422 |
+| isolation / recovery | 并发核对各自的随机标记，验证无效请求前后的有效对话 |
+
+性能任务的 max_error_rate 默认为 0.01，失败和取消均计入。各档或窗口共用该任务的 timeout_seconds。使用 tests.<类型>.inference_perf 可补充引擎参数。使用原生 load.stages 时按一个引擎任务运行，options 仅可指定 max_error_rate。自定义引擎命令需支持 --config_file。标准入口会额外用引擎解释器校验配置和本地分词器。
+
+## 报告与退出码
+
+run 写入配置快照、环境报告、任务目录、validation-report 和 run 总表。output.format 控制批次与任务报告格式，性能明细使用 JSON。keep_raw 关闭时会删除通过用例的逐请求、逐会话和原始时序明细。output.archive 默认开启，自动创建 ZIP、逐文件复核 SHA-256 并在 ZIP 旁写入 verification.json。手工归档可执行 mozia-infer archive 结果目录，复核可执行 mozia-infer verify 归档路径。归档完整性和测试是否通过分别见校验回执与批次总表。
+
+命令结果写入 stdout，诊断写入 stderr。退出码 0 表示成功，1 表示检查或测试失败，2 表示输入或文件操作错误，130 表示中断。引擎日志位于用例的 stdout.log 与 stderr.log。配置快照隐藏密钥、环境变量值和额外命令参数。原始引擎报告可能含请求内容，分享前请检查。
 
 [目录职责与迁移说明](docs/architecture.md)

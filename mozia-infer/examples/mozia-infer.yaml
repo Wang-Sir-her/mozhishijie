@@ -1,36 +1,50 @@
 version: 1
 project: mozia-infer
 target:
-  base_url: http://127.0.0.1:8000
-  model: Qwen/Qwen3-8B
-  api_type: chat
+  base_url: ${MODEL_URL:-http://127.0.0.1:8000}
+  model: ${MODEL_NAME:-Qwen/Qwen3-8B}
+  api_key: ${MODEL_API_KEY:-}
   server_type: vllm
+  api_type: chat
+  tokenizer: ${MODEL_TOKENIZER:-}
   verify_tls: true
+  # 启用 context 前按实际部署填写 context_length
 execution:
-  inference_perf_command: inference-perf
+  inference_perf_command: ${INFERENCE_PERF:-inference-perf}
   timeout_seconds: 3600
-  extra_args: []
-  env: {}
+  require_linux: false
+  require_gpu: false
+  probe_target: true
 tests:
   accept:
     enabled: true
-    inference_perf: {}
+    options:
+      checks: []  # tools, structured, multimodal, thinking, repetition, context, isolation, recovery
+      parallel: 3
+      max_tokens: 256
+      # media: sample.png
+      # expected_text: blue
   matrix:
     enabled: false
-    inference_perf: {}
+    options: {input_tokens: [64, 128], output_tokens: [16, 32], concurrency: [1, 2], requests: 8}
   capacity:
     enabled: false
-    inference_perf: {}
+    options:
+      rates: [1, 2]
+      seconds: 10
+      slo: {ttft: 2.0, tpot: 0.1}
+      min_attainment: 0.99
   stress:
     enabled: false
-    inference_perf: {}
+    options: {rates: [1, 2, 4], max_rate: 4, seconds: 10, max_error_rate: 0.01, recovery_seconds: 10}
   soak:
     enabled: false
-    inference_perf: {}
+    options: {rate: 1, seconds: 120, window_seconds: 30, max_drift: 0.3}
   replay:
     enabled: false
-    inference_perf: {}
+    options: {file: trace.csv, speed: 1}
 output:
   directory: ./results/{timestamp}
   format: json
   keep_raw: true
+  archive: true

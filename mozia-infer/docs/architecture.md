@@ -8,12 +8,12 @@
 | config.py | 配置模型、读取、合并、校验和模板生成 |
 | environment.py | 本地依赖、外部命令、输出目录和服务预检查 |
 | runner.py | 校验任务选择、统一批次目录、分发任务、写执行摘要 |
-| executors/acceptance.py | 模型列表、普通对话、SSE 流式验收 |
-| executors/performance.py | 构建引擎配置，运行 inference-perf，保存日志和超时信息 |
-| artifacts.py | 解析结果目录、写 JSON、生成 ZIP 和文件清单 |
-| validation.py | 校验性能摘要和 ZIP 内容 |
+| executors/acceptance.py | OpenAI 兼容接口客户端、三项基础和八项扩展验收 |
+| executors/performance.py | 生成五种负载计划，调用 inference-perf，判定阈值和记录明细 |
+| artifacts.py | 解析结果目录、日志脱敏、写 JSON/YAML、生成 ZIP 和文件清单 |
+| validation.py | 核对请求数、分阶段汇总、吞吐、延迟、SLO、引擎校验结果和 ZIP 内容 |
 
-运行入口 accept 和 run 配置文件 accept 共用部署验收逻辑。独立验收写入批次根目录，批量验收写入 accept 子目录。性能类型 matrix、capacity、stress、soak、replay 共用外部引擎，负载由各项 inference_perf 配置给出。开启摘要时，成功条件包括进程退出码为 0 和摘要中 successes.count 为正整数。verify 只检查归档完整性。
+accept 和 run 共用验收逻辑。run 负责预检、执行顺序、跳过与中断状态、报告一致性及归档复核。单个用例直接写入项目目录，多用例按 case-0001 等目录隔离。performance-summary.json 记录参数、阈值判定、逐阶段数据和测试结论。verify 使用归档内的清单检查文件完整性。
 
 相对输出路径按配置文件目录解析，该目录也是引擎工作目录。性能引擎由 PATH 或显式命令定位。单元测试位于 tests/unit，集成测试位于 tests/integration，模拟命令位于 tests/fixtures。
 

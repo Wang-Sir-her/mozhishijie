@@ -2,12 +2,15 @@ import json
 import sys
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
+from unittest.mock import patch
 
 import yaml
 
 from mozia_infer.config import ConfigError
 from mozia_infer.runner import run_test, run_tests
+from mozia_infer.validation import verify_archive
 
 
 class RunnerTests(unittest.TestCase):
@@ -20,13 +23,116 @@ class RunnerTests(unittest.TestCase):
 
     def configure(self, **options):
         config = {
-            "execution": {"inference_perf_command": self.command, **options},
+            "target": {"server_type": "mock"},
+            "execution": {
+                "inference_perf_command": self.command,
+                "probe_target": False,
+                **options,
+            },
             "tests": {
                 "accept": {"enabled": False},
+                "capacity": {"options": {"rates": [1], "seconds": 1}},
+                "soak": {},
                 "matrix": {"inference_perf": {"api": {"streaming": False}}},
             },
         }
         self.path.write_text(yaml.safe_dump(config), encoding="utf-8")
+
+    def update(self, **sections):
+        config = yaml.safe_load(self.path.read_text(encoding="utf-8"))
+        config.update(sections)
+        self.path.write_text(yaml.safe_dump(config), encoding="utf-8")
+
+    def test_matrix_product_yaml_archive_and_secret(self):
+        self.configure()
+        key = "test-model-key-253"
+        self.update(
+            tests={
+                "matrix": {"options": {"input_tokens": [16, 32], "concurrency": [1, 2]}}
+            },
+            target={"server_type": "mock", "api_key": key},
+            output={"format": "yaml", "keep_raw": False},
+        )
+        result = run_test(self.path, "matrix")
+        self.assertEqual(result.status, "passed", result.error)
+        folder = Path(result.output_directory)
+        summary = json.loads(
+            (folder / "performance-summary.json").read_text(encoding="utf-8")
+        )
+        self.assertEqual(len(summary["cases"]), 4)
+        self.assertTrue((folder.parent / "run.yaml").is_file())
+        archive = folder.parent.with_suffix(".zip")
+        self.assertTrue(verify_archive(archive)[0])
+        self.assertTrue(archive.with_suffix(".verification.json").exists())
+        with zipfile.ZipFile(archive) as z:
+            for name in z.namelist():
+                self.assertNotIn(key.encode(), z.read(name), name)
+                self.assertNotIn("per_request", name)
+
+    def test_stress_stops_and_capacity_reports_best_level(self):
+        self.configure(env={"MOZIA_TEST_MODE": "failure"})
+        tests = {
+            name: {"options": {"rates": [1, 2, 3], "seconds": 1}}
+            for name in ("capacity", "stress")
+        }
+        self.update(tests=tests)
+        capacity, stress = run_tests(self.path)
+        self.assertEqual([capacity.status, stress.status], ["passed", "failed"])
+
+        def summary(item):
+            return json.loads(
+                (Path(item.output_directory) / "performance-summary.json").read_text(
+                    encoding="utf-8"
+                )
+            )
+
+        self.assertEqual(summary(capacity)["max_qualified"], {"rate": 1})
+        self.assertEqual(len(summary(stress)["cases"]), 2)
+        self.assertEqual(stress.category, "threshold")
+
+    def test_windowed_soak_and_retimed_trace(self):
+        self.configure()
+        trace = self.path.parent / "input.csv"
+        trace.write_text(
+            "2026-01-01T00:00:00Z,8,4\n2026-01-01T00:00:01Z,8,4\n", encoding="utf-8"
+        )
+        self.update(
+            tests={
+                "soak": {"options": {"seconds": 3, "window_seconds": 2}},
+                "replay": {"options": {"file": trace.name, "speed": 2}},
+            }
+        )
+        soak, replay = run_tests(self.path)
+        self.assertEqual([soak.status, replay.status], ["passed", "passed"])
+        self.assertTrue(
+            (Path(soak.output_directory) / "case-0002" / "case-result.json").exists()
+        )
+        self.assertIn(
+            "00:00:00.500000",
+            (Path(replay.output_directory) / "trace.csv").read_text(encoding="utf-8"),
+        )
+        trace.write_text("invalid,0,4", encoding="utf-8")
+        self.assertEqual(run_test(self.path, "replay").status, "failed")
+
+    def test_invalid_stage_is_a_validation_failure(self):
+        self.configure(env={"MOZIA_TEST_MODE": "corrupt"})
+        self.assertEqual(run_test(self.path, "matrix").category, "validation")
+
+    @patch("mozia_infer.runner.performance.execute")
+    @patch("urllib.request.urlopen", side_effect=ConnectionRefusedError)
+    def test_acceptance_failure_blocks_selected_performance(self, request, execute):
+        self.configure()
+        self.update(tests={"accept": {}, "matrix": {}}, target={"model": "demo"})
+        results = run_tests(self.path, ["matrix"])
+        self.assertEqual([r.status for r in results], ["failed", "skipped"])
+        execute.assert_not_called()
+
+    @patch("mozia_infer.runner.preflight", side_effect=KeyboardInterrupt)
+    def test_interrupt_writes_cancelled_batch(self, preflight):
+        self.configure()
+        result = run_test(self.path, "matrix")
+        self.assertEqual(result.status, "cancelled")
+        self.assertTrue((Path(result.output_directory) / "run.json").exists())
 
     def test_batch_uses_shared_directory_and_engine_args(self):
         self.configure()

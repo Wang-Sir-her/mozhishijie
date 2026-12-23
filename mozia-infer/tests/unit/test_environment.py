@@ -1,3 +1,4 @@
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -7,12 +8,21 @@ from mozia_infer.environment import run_environment_check
 
 
 class EnvironmentTests(unittest.TestCase):
+    @patch(
+        "mozia_infer.environment.subprocess.run",
+        side_effect=[
+            FileNotFoundError,
+            FileNotFoundError,
+            subprocess.CompletedProcess([], 0, b"--config_file", b""),
+        ],
+    )
     @patch("mozia_infer.executors.performance.shutil.which", return_value="engine")
-    def test_engine_available_without_target_probe(self, which):
+    def test_engine_available_without_target_probe(self, which, run):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "config.yaml"
             path.write_text(
-                "target:\n  base_url: http://127.0.0.1:1\n", encoding="utf-8"
+                "target:\n  base_url: http://127.0.0.1:1\ntests: {matrix: {}}\n",
+                encoding="utf-8",
             )
             report = run_environment_check(path, probe_target=False)
             which.assert_called_once()
@@ -25,7 +35,7 @@ class EnvironmentTests(unittest.TestCase):
     def test_source_checkout_does_not_replace_executable(self, which):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "config.yaml"
-            path.write_text("{}", encoding="utf-8")
+            path.write_text("tests: {matrix: {}}", encoding="utf-8")
             report = run_environment_check(path, probe_target=False)
             self.assertTrue(report.failed)
             self.assertTrue(

@@ -35,6 +35,7 @@ def main(argv=None) -> int:
         help="skip the model service connectivity probe",
     )
     run = commands.add_parser("run", help="execute configured inference tests")
+    run.add_argument("--format", choices=("text", "json"), default="text")
     run.add_argument("path", nargs="?", default="mozia-infer.yaml")
     run.add_argument(
         "tests", nargs="*", help="test types to run, defaults to all enabled types"
@@ -77,12 +78,20 @@ def main(argv=None) -> int:
             return 1 if report.failed else 0
         if args.command == "run":
             results = run_tests(args.path, args.tests or None)
-            for result in results:
+            if args.format == "json":
+                print(
+                    json.dumps(
+                        [row.to_dict() for row in results], ensure_ascii=False, indent=2
+                    )
+                )
+            for result in results if args.format == "text" else []:
                 print(
                     f"[{result.status.upper()}] {result.test_type}: {result.output_directory}"
                 )
                 if result.error:
                     print(f"{result.test_type}: {result.error}", file=sys.stderr)
+            if any(row.status == "cancelled" for row in results):
+                return 130
             return 0 if all(result.status == "passed" for result in results) else 1
         if args.command == "accept":
             report = run_acceptance(args.path)
@@ -116,6 +125,9 @@ def main(argv=None) -> int:
                 print(f"[FAIL] {error}", file=sys.stderr)
             return 1
         return 0
+    except KeyboardInterrupt:
+        print("interrupted", file=sys.stderr)
+        return 130
     except (ValueError, OSError, yaml.YAMLError) as exc:
         print(f"mozia-infer: error: {exc}", file=sys.stderr)
         return 2

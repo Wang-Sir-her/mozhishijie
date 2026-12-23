@@ -23,6 +23,27 @@ class ConfigTests(unittest.TestCase):
                 "./results/20261222-010203",
             )
 
+    def test_inconsistent_workloads_are_rejected(self):
+        for name, options in [
+            ("matrix", {"concurrency": [2], "requests": 1}),
+            ("capacity", {"rates": [2], "concurrency": [1]}),
+            ("stress", {"rates": [1, 6], "max_rate": 5}),
+            ("replay", {"file": "x.csv", "speed": 2, "interval_ms": 50}),
+            ("accept", {"checks": ["context"]}),
+        ]:
+            with self.subTest(name=name), self.assertRaises(ConfigError):
+                load_config(overrides={"tests": {name: {"options": options}}})
+
+    def test_concurrent_workload_requires_worker(self):
+        with self.assertRaises(ConfigError):
+            load_config(
+                overrides={
+                    "tests": {
+                        "matrix": {"inference_perf": {"load": {"num_workers": 0}}}
+                    }
+                }
+            )
+
     def test_unknown_key_is_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "config.yaml"
