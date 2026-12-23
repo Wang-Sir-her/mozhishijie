@@ -68,6 +68,8 @@ mozia-infer run examples/deepseek-ppu.yaml --format json
 
 ## 报告与退出码
 
+标准矩阵运行将原始结果写入 `raw/`，统计指标写入 `report.json`，离线样张写入 `report.html`。执行 `uv run --locked mozia-infer report examples/reports/matrix/report.json -o matrix.html` 可不带原始数据重新渲染。参见[输入格式与指标口径](docs/matrix-report.md)。
+
 执行 `uv run --locked mozia-infer report examples/reports/acceptance.json -o acceptance.html` 生成离线 HTML。该命令使用独立的[验收报告输入格式](docs/acceptance-report.md)，不直接接受 `accept --format json` 的原始结果。示例使用模拟数据，渲染成功不代表验收通过。
 
 run 写入配置快照、环境报告、任务目录、validation-report 和 run 总表。output.format 控制批次与任务报告格式，性能明细使用 JSON。keep_raw 关闭时会删除通过用例的逐请求、逐会话和原始时序明细。output.archive 默认开启，自动创建 ZIP、逐文件复核 SHA-256 并在 ZIP 旁写入 verification.json。手工归档可执行 mozia-infer archive 结果目录，复核可执行 mozia-infer verify 归档路径。归档完整性和测试是否通过分别见校验回执与批次总表。

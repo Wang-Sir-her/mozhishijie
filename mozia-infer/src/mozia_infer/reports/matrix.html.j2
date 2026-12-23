@@ -1,0 +1,94 @@
+{% extends 'layout.html.j2' %}
+{% from 'charts.j2' import number, length, coordinates, heatmap, panel %}
+{% from 'resources.j2' import overview %}
+{% from 'analysis.j2' import latency, scaling, tradeoffs, telemetry %}
+{% block styles %}{% include 'matrix.css' %}{% endblock %}
+{% set titles = {'output':'输出吞吐', 'decode':'每路 Decode', 'prefill':'Prefill', 'TTFT':'首字延迟 P95'} %}
+{% macro heading(key, name) %}
+  <div class="heading"><h2 id="{{ key }}-title">{{ name }}</h2></div>
+{% endmacro %}
+{% block chapters %}
+  {% include 'info.html.j2' %}
+  {% if matrices %}
+  <section class="sheet report" id="matrix" aria-labelledby="matrix-title">
+    {{ heading('matrix','性能矩阵') }}
+    <p class="note">同图内颜色越深，数值越大。　— 未测　　* 部分轮次未成功　　1K = 1,024 token</p>
+    {% for grid in matrices %}{% for columns in grid.columns|batch(6) %}{{ heatmap(grid,columns,statuses,titles) }}{% endfor %}{% endfor %}
+  </section>
+  {% endif %}
+  {% if concurrency or context %}
+  <section class="sheet report" id="curves" aria-labelledby="curves-title">
+    {{ heading('curves','性能曲线') }}
+    {% for group in concurrency + context %}{{ panel(group) }}{% endfor %}
+  </section>
+  {% endif %}
+  {% if latency_charts %}
+  <section class="sheet report" id="latency" aria-labelledby="latency-title">
+    {{ heading('latency','延迟分布') }}{{ latency(latency_charts) }}
+  </section>
+  {% endif %}
+  {% if analysis.scaling %}
+  <section class="sheet report" id="scaling" aria-labelledby="scaling-title">
+    {{ heading('scaling','吞吐扩展效率') }}{{ scaling(analysis.scaling) }}
+  </section>
+  {% endif %}
+  {% if analysis.frontier %}
+  <section class="sheet report" id="tradeoff" aria-labelledby="tradeoff-title">
+    {{ heading('tradeoff','吞吐与单路性能权衡') }}{{ tradeoffs(analysis.frontier) }}
+  </section>
+  {% endif %}
+  {% if usage.rows %}
+  <section class="sheet report" id="resources" aria-labelledby="resources-title">
+    {{ heading('resources','资源利用率') }}
+    {{ overview(usage, totals.points, config.sample_interval_s) }}
+  </section>
+  {% endif %}
+  {% if analysis.engine %}
+  <section class="sheet report" id="engine" aria-labelledby="engine-title">
+    {{ heading('engine','引擎运行状态') }}
+    <p class="note">按引擎实例统计成功轮次。KV Cache 和等待请求取采样峰值，抢占次数为窗口内增量之和。— 无有效数据。</p>
+    {% for group in analysis.engine %}
+      {{ telemetry(group, [('kv_pct','KV Cache 峰值','%'), ('waiting','等待请求峰值','个'), ('preemptions','抢占次数','次')]) }}
+    {% endfor %}
+  </section>
+  {% endif %}
+  {% if mtp_enabled and analysis.mtp %}
+  <section class="sheet report" id="mtp" aria-labelledby="mtp-title">
+    {{ heading('mtp','MTP 性能') }}
+    <p class="note">接受率 = 接受数 ÷ 草稿数。平均接受长度 = 接受数 ÷ 验证次数。仅统计草稿 token，不含额外生成的 token。</p>
+    {% for group in analysis.mtp %}
+      {{ telemetry(group, [('rate','MTP 接受率','%'), ('length','平均接受长度','token/次')]) }}
+    {% endfor %}
+  </section>
+  {% endif %}
+  <section class="sheet report" id="summary" aria-labelledby="summary-title">
+    {{ heading('summary','测试结果') }}
+    <dl class="numbers">
+      <div><dt>工况数</dt><dd>{{ totals.points }}</dd></div>
+      <div><dt>成功轮次 / 计划轮次</dt><dd>{{ totals.successful_rounds }} <small>/ {{ totals.rounds }}</small></dd></div>
+      <div><dt>全部轮次成功的工况</dt><dd>{{ totals.complete }} <small>/ {{ totals.points }}</small></dd></div>
+    </dl>
+    <div class="table-wrap flow"><table class="grid-data results rates">
+      <caption>工况吞吐与速度<small>每路 Decode：token/s/user　·　请求吞吐：req/s　·　其余：token/s</small></caption>
+      <thead><tr><th>输入 / 输出 / 并发</th><th>Prefill</th><th>每路 Decode</th><th>输入吞吐</th><th>输出吞吐</th><th>总吞吐</th><th>请求吞吐</th></tr></thead>
+      <tbody>{% for point in points %}
+        <tr><th>{{ coordinates(point.coords) }}</th>
+          {% for key in ['prefill','decode','input','output','total','rps'] %}<td>{{ number(point.metrics.get(key)) }}</td>{% endfor %}
+        </tr>
+      {% endfor %}</tbody>
+    </table></div>
+    <div class="table-wrap flow"><table class="grid-data results">
+      <caption>延迟与执行状态<small>延迟：P95 · ms</small></caption>
+      <thead><tr><th>输入 / 输出 / 并发</th><th>TTFT</th><th>TPOT</th><th>ITL</th><th>E2E</th>{% if mtp_enabled %}<th>MTP 接受率</th>{% endif %}<th>成功 / 轮次</th><th>状态</th></tr></thead>
+      <tbody>{% for point in points %}
+        <tr><th>{{ coordinates(point.coords) }}</th>
+          {% for key in ['TTFT','TPOT','ITL','E2E'] %}<td>{{ number(point.metrics.get(key)) }}</td>{% endfor %}
+          {% if mtp_enabled %}<td>{{ number(point.mtp.rate) ~ '%' if point.mtp else '—' }}</td>{% endif %}
+          <td>{{ point.successful_rounds }} / {{ point.round_count }}</td>
+          <td class="{{ 'failed' if point.errors else 'ok' }}">{% for code in point.errors %}{{ statuses[code] }}{{ ' / ' if not loop.last }}{% else %}成功{% endfor %}</td>
+        </tr>
+      {% endfor %}</tbody>
+    </table></div>
+    <p class="note">Prefill 按引擎执行时间计算，服务吞吐按正式窗口计算。速率取成功轮次中位数。— 无有效数据。</p>
+  </section>
+{% endblock %}

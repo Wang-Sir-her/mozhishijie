@@ -1,0 +1,548 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "mozia-infer · matrix-1.0.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["suite","demo","service","scenario","date","info","config","points"],
+  "properties": {
+    "suite": {"const":"matrix-1.0.0"},
+    "demo": {"type":"boolean"},
+    "service": {"type":"string","minLength":1,"pattern":"\\S","maxLength":20},
+    "scenario": {"type":"string","minLength":1,"pattern":"\\S","maxLength":10},
+    "date": {"type":"string","format":"date"},
+    "info": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [],
+      "properties": {
+        "accelerator": {"type":"string","minLength":1,"pattern":"\\S"},
+        "cpu": {"type":"string","minLength":1,"pattern":"\\S"},
+        "os": {"type":"string","minLength":1,"pattern":"\\S"},
+        "driver": {"type":"string","minLength":1,"pattern":"\\S"},
+        "runtime": {"type":"string","minLength":1,"pattern":"\\S"},
+        "engine": {"type":"string","minLength":1,"pattern":"\\S"},
+        "model": {"type":"string","minLength":1,"pattern":"\\S"},
+        "parameters": {"type":"string","minLength":1,"pattern":"\\S"},
+        "precision": {"type":"string","minLength":1,"pattern":"\\S"},
+        "quantization": {"type":"string","minLength":1,"pattern":"\\S"},
+        "image": {"type":"string","minLength":1,"pattern":"\\S"},
+        "parallel": {"type":"string","minLength":1,"pattern":"\\S"},
+        "startup": {"type":"string","minLength":1,"pattern":"\\S"},
+        "period": {"type":"string","minLength":1,"pattern":"\\S"},
+        "tool": {"type":"string","minLength":1,"pattern":"\\S"},
+        "gpu_count": {"type":"integer","minimum":1},
+        "context": {"type":"integer","minimum":1},
+        "max_sequences": {"type":"integer","minimum":1},
+        "memory_gib": {"type":"number","exclusiveMinimum":0},
+        "vram_gib": {"type":"number","exclusiveMinimum":0},
+        "environment": {
+          "type": "object",
+          "propertyNames": {"pattern":"^[A-Za-z_][A-Za-z0-9_]*$"},
+          "additionalProperties": {"type":["string","null"]}
+        }
+      }
+    },
+    "config": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source","version","dataset","mode","warmup_requests","cache","ignore_eos"],
+      "properties": {
+        "source": {"type":"string","minLength":1,"pattern":"\\S","maxLength":48},
+        "version": {"type":"string","minLength":1,"pattern":"\\S","maxLength":48},
+        "dataset": {"type":"string","minLength":1,"pattern":"\\S","maxLength":48},
+        "seed": {"type":"integer","minimum":0},
+        "mode": {"enum":["closed_loop"]},
+        "warmup_requests": {"type":"integer","minimum":0},
+        "cache": {"enum":["cold","warm","disabled","unknown"]},
+        "ignore_eos": {"type":"boolean"},
+        "mtp_enabled": {"type":"boolean","default":false},
+        "sample_interval_s": {"type":"number","exclusiveMinimum":0}
+      }
+    },
+    "points": {
+      "type": "array",
+      "minItems": 1,
+      "items": {"$ref":"#/$defs/point"}
+    }
+  },
+  "$defs": {
+    "point": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["input_tokens","output_tokens","concurrency","rounds"],
+      "properties": {
+        "input_tokens": {"type":"integer","minimum":0},
+        "output_tokens": {"type":"integer","minimum":1},
+        "concurrency": {"type":"integer","minimum":1},
+        "rounds": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"$ref":"#/$defs/round"}
+        }
+      }
+    },
+    "round": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status","requests"],
+      "properties": {
+        "status": {"enum":["ok","partial","oom","timeout","request_error","not_run"]},
+        "requests": {"type":"integer","minimum":1},
+        "duration_s": {"type":"number","exclusiveMinimum":0},
+        "mtp": {
+          "type":"object",
+          "additionalProperties":false,
+          "required":["draft_tokens","accepted_tokens","verification_steps"],
+          "properties":{
+            "draft_tokens":{"type":"integer","minimum":0},
+            "accepted_tokens":{"type":"integer","minimum":0},
+            "verification_steps":{"type":"integer","minimum":0}
+          }
+        },
+        "successful": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"$ref":"#/$defs/request"}
+        },
+        "prefill": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["tokens","execution_ms"],
+          "properties": {
+            "tokens": {"type":"integer","minimum":0},
+            "execution_ms": {"type":"number","exclusiveMinimum":0}
+          }
+        },
+        "resources": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"$ref":"#/$defs/resource"}
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "status": {"enum":["ok","partial"]}
+            }
+          },
+          "then": {"required":["duration_s","successful"]},
+          "else": {
+            "properties": {"successful":false,"prefill":false}
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {"const":"not_run"}
+            }
+          },
+          "then": {
+            "properties": {"duration_s":false,"resources":false,"mtp":false}
+          }
+        }
+      ]
+    },
+    "request": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["input_tokens","output_tokens"],
+      "properties": {
+        "input_tokens": {"type":"integer","minimum":0},
+        "output_tokens": {"type":"integer","minimum":1},
+        "ttft_ms": {"type":"number","minimum":0},
+        "decode_ms": {"type":"number","minimum":0},
+        "e2e_ms": {"type":"number","minimum":0},
+        "itl_ms": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"type":"number","minimum":0}
+        }
+      }
+    },
+    "resource": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind","device","metrics"],
+      "properties": {
+        "kind": {"enum":["gpu","cpu","memory","network","disk","engine"]},
+        "device": {"type":"string","minLength":1,"pattern":"\\S","maxLength":48},
+        "metrics": {"type":"object"}
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {"const":"gpu"}
+            }
+          },
+          "then": {
+            "properties": {
+              "metrics": {"$ref":"#/$defs/gpu"}
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {"const":"cpu"}
+            }
+          },
+          "then": {
+            "properties": {
+              "metrics": {"$ref":"#/$defs/cpu"}
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {"const":"memory"}
+            }
+          },
+          "then": {
+            "properties": {
+              "metrics": {"$ref":"#/$defs/memory"}
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {"const":"network"}
+            }
+          },
+          "then": {
+            "properties": {
+              "metrics": {"$ref":"#/$defs/network"}
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {"const":"disk"}
+            }
+          },
+          "then": {
+            "properties": {
+              "metrics": {"$ref":"#/$defs/disk"}
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {"const":"engine"}
+            }
+          },
+          "then": {
+            "properties": {
+              "metrics": {"$ref":"#/$defs/engine"}
+            }
+          }
+        }
+      ]
+    },
+    "gpu": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [],
+      "properties": {
+        "util_pct": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"type":"number","minimum":0,"maximum":100}
+        },
+        "memory_mib": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"type":"number","minimum":0}
+        },
+        "power_w": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"type":"number","minimum":0}
+        },
+        "temperature_c": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"type":"number","minimum":0}
+        },
+        "clock_mhz": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"type":"number","minimum":0}
+        },
+        "memory_bandwidth_gbs": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"type":"number","minimum":0}
+        },
+        "compute_pct": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"type":"number","minimum":0,"maximum":100}
+        },
+        "tensor_pct": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"type":"number","minimum":0,"maximum":100}
+        },
+        "link_gbs": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"type":"number","minimum":0}
+        },
+        "throttles": {"type":"integer","minimum":0}
+      },
+      "minProperties": 1
+    },
+    "cpu": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [],
+      "properties": {
+        "util_pct": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"type":"number","minimum":0,"maximum":100}
+        },
+        "user_pct": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"type":"number","minimum":0,"maximum":100}
+        },
+        "system_pct": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"type":"number","minimum":0,"maximum":100}
+        },
+        "iowait_pct": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"type":"number","minimum":0,"maximum":100}
+        },
+        "core_pct": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"type":"number","minimum":0,"maximum":100}
+        },
+        "context_switches": {"type":"integer","minimum":0},
+        "numa_remote": {"type":"integer","minimum":0}
+      },
+      "minProperties": 1
+    },
+    "memory": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [],
+      "properties": {
+        "used_gib": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"type":"number","minimum":0}
+        },
+        "available_gib": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"type":"number","minimum":0}
+        },
+        "util_pct": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"type":"number","minimum":0,"maximum":100}
+        },
+        "swap_gib": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"type":"number","minimum":0}
+        },
+        "bandwidth_gbs": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"type":"number","minimum":0}
+        },
+        "page_faults": {"type":"integer","minimum":0},
+        "rss_mib": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"type":"number","minimum":0}
+        }
+      },
+      "minProperties": 1
+    },
+    "network": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [],
+      "properties": {
+        "rx_mbps": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"type":"number","minimum":0}
+        },
+        "tx_mbps": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"type":"number","minimum":0}
+        },
+        "drops": {"type":"integer","minimum":0},
+        "errors": {"type":"integer","minimum":0},
+        "retransmit_pct": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"type":"number","minimum":0,"maximum":100}
+        },
+        "rdma_rx_gbs": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"type":"number","minimum":0}
+        },
+        "rdma_tx_gbs": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"type":"number","minimum":0}
+        },
+        "latency_ms": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"type":"number","minimum":0}
+        }
+      },
+      "minProperties": 1
+    },
+    "disk": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [],
+      "properties": {
+        "read_mbs": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"type":"number","minimum":0}
+        },
+        "write_mbs": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"type":"number","minimum":0}
+        },
+        "read_iops": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"type":"number","minimum":0}
+        },
+        "write_iops": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"type":"number","minimum":0}
+        },
+        "busy_pct": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"type":"number","minimum":0,"maximum":100}
+        },
+        "read_ms": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"type":"number","minimum":0}
+        },
+        "write_ms": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"type":"number","minimum":0}
+        },
+        "queue_depth": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"type":"number","minimum":0}
+        }
+      },
+      "minProperties": 1
+    },
+    "engine": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [],
+      "properties": {
+        "running": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"type":"number","minimum":0}
+        },
+        "waiting": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"type":"number","minimum":0}
+        },
+        "kv_pct": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"type":"number","minimum":0,"maximum":100}
+        },
+        "kv_capacity_tokens": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"type":"number","minimum":0}
+        },
+        "preemptions": {"type":"integer","minimum":0},
+        "prefix_hit_pct": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"type":"number","minimum":0,"maximum":100}
+        },
+        "queue_ms": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"type":"number","minimum":0}
+        },
+        "prefill_ms": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"type":"number","minimum":0}
+        },
+        "decode_ms": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"type":"number","minimum":0}
+        },
+        "scheduler_ms": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"type":"number","minimum":0}
+        },
+        "batch_size": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"type":"number","minimum":0}
+        },
+        "batched_tokens": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"type":"number","minimum":0}
+        },
+        "prefill_batch": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"type":"number","minimum":0}
+        },
+        "decode_batch": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"type":"number","minimum":0}
+        },
+        "acceptance_pct": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"type":"number","minimum":0,"maximum":100}
+        },
+        "expert_load_pct": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"type":"number","minimum":0,"maximum":100}
+        }
+      },
+      "minProperties": 1
+    }
+  }
+}

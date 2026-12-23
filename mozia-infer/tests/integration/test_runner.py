@@ -97,6 +97,10 @@ class RunnerTests(unittest.TestCase):
             (folder / "performance-summary.json").read_text(encoding="utf-8")
         )
         self.assertEqual(len(summary["cases"]), 4)
+        report = json.loads((folder / 'report.json').read_text(encoding='utf-8'))
+        self.assertEqual(report['totals']['points'], 4)
+        self.assertTrue((folder / 'report.html').is_file())
+        self.assertFalse(list(folder.rglob('*per_request_lifecycle_metrics.json')))
         self.assertTrue((folder.parent / "run.yaml").is_file())
         archive = folder.parent.with_suffix(".zip")
         self.assertTrue(verify_archive(archive)[0])
@@ -105,6 +109,24 @@ class RunnerTests(unittest.TestCase):
             for name in z.namelist():
                 self.assertNotIn(key.encode(), z.read(name), name)
                 self.assertNotIn("per_request", name)
+
+    def test_matrix_native_raw_is_separate_and_rebuildable(self):
+        from mozia_infer.reports.bundle import generate
+
+        self.configure(env={'MOZIA_TEST_MODE': 'computed'})
+        result = run_test(self.path, 'matrix')
+        self.assertEqual(result.status, 'passed', result.error)
+        folder = Path(result.output_directory)
+        raw = folder / 'raw'
+        self.assertTrue((raw / 'case-0001' / 'per_request_lifecycle_metrics.json').exists())
+        report = json.loads((folder / 'report.json').read_text(encoding='utf-8'))
+        self.assertEqual(report['points'][0]['metrics']['decode'], 50)
+        self.assertEqual(report['points'][0]['metrics']['TTFT'], 140)
+        self.assertEqual(report['points'][0]['metrics']['ITL'], 22)
+        self.assertNotIn('prefill', report['points'][0]['metrics'])
+        rebuilt = self.path.parent / 'rebuilt.json'
+        generate(raw, rebuilt)
+        self.assertEqual(rebuilt.read_bytes(), (folder / 'report.json').read_bytes())
 
     def test_stress_stops_and_capacity_reports_best_level(self):
         self.configure(env={"MOZIA_TEST_MODE": "failure"})

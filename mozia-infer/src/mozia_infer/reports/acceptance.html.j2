@@ -17,21 +17,8 @@
   </div>
 {% endmacro %}
 {% block chapters %}
-    <section class="sheet report" id="info" aria-labelledby="info-title">
-      <div class="heading"><h2 id="info-title">基础信息</h2></div>
-      <div class="identity"><strong>{{ service }}</strong><span>{{ scenario }}　/　{{ date }}</span></div>
-      {% for title, fields in facts.items() %}
-      <div class="table-wrap flow">
-        <table class="fact-table">
-          <colgroup><col style="width:30%"><col></colgroup>
-          <thead><tr><th colspan="2">{{ title }}</th></tr></thead>
-          <tbody>{% for label, value, field in fields %}
-            <tr><th scope="row">{{ label }}</th><td class="value{% if field in ['startup', 'environment'] %} command{% endif %}" data-field="{{ field }}">{{ value }}</td></tr>
-          {% endfor %}</tbody>
-        </table>
-      </div>
-      {% endfor %}
-    </section>
+    {% include 'info.html.j2' %}
+
 
     {% for chapter in chapters %}
     <section class="sheet report" id="{{ chapter.key }}" aria-labelledby="{{ chapter.key }}-title">

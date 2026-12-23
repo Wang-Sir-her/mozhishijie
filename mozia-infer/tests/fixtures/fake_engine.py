@@ -56,6 +56,13 @@ if mode != "skip":
         (directory / f"{name}_lifecycle_metrics.json").write_text(
             json.dumps(summary), encoding="utf-8"
         )
+    entries = []
+    if mode == 'computed':
+        entries.append({'computed_metrics': {
+            'input_tokens': 128, 'output_tokens': 4, 'tpot_output_tokens': 4,
+            'request_latency': 0.2, 'time_to_first_token': 0.14,
+            'time_per_output_token': 0.02, 'inter_token_latencies': [0.018, 0.02, 0.022],
+        }})
     (directory / "per_request_lifecycle_metrics.json").write_text(
-        "[]", encoding="utf-8"
+        json.dumps(entries), encoding="utf-8"
     )

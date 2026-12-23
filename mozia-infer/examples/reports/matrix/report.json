@@ -1,0 +1,1076 @@
+{
+  "suite": "matrix-report-1.0.0",
+  "demo": true,
+  "service": "Demo-32B · 对话服务",
+  "scenario": "性能基线",
+  "date": "2026-12-23",
+  "info": {
+    "accelerator": "Demo GPU",
+    "gpu_count": 2,
+    "vram_gib": 80,
+    "cpu": "Demo CPU 96C",
+    "memory_gib": 512,
+    "os": "Linux x86_64",
+    "driver": "6.0",
+    "runtime": "Demo Runtime 4.0",
+    "engine": "Demo Engine 2.4",
+    "model": "Demo-32B-Instruct",
+    "parameters": "32B",
+    "precision": "BF16",
+    "quantization": "无",
+    "image": "demo/serve:2.4.0",
+    "context": 131072,
+    "max_sequences": 32,
+    "parallel": "TP=2",
+    "startup": "demo-engine serve /models/Demo-32B-Instruct --tensor-parallel 2 --context-length 131072 --max-active-sequences 32 --disable-prefix-cache",
+    "environment": {
+      "CUDA_VISIBLE_DEVICES": "0,1",
+      "OMP_NUM_THREADS": "12"
+    },
+    "period": "2026-12-23 09:00–09:18 UTC+8",
+    "tool": "mozia-infer 0.1.0-demo"
+  },
+  "config": {
+    "source": "Demo Bench",
+    "version": "1.0.0",
+    "dataset": "synthetic",
+    "mode": "closed_loop",
+    "seed": 42,
+    "warmup_requests": 2,
+    "cache": "disabled",
+    "ignore_eos": true,
+    "mtp_enabled": true,
+    "sample_interval_s": 1
+  },
+  "totals": {
+    "points": 12,
+    "complete": 11,
+    "rounds": 14,
+    "successful_rounds": 13
+  },
+  "points": [
+    {
+      "metrics": {
+        "input": 858.3403185247275,
+        "output": 53.64626990779547,
+        "total": 911.986588432523,
+        "rps": 0.8382229673093042,
+        "prefill": 9660.377358490567,
+        "decode": 64.58333333333334,
+        "TTFT": 185,
+        "TPOT": 16.0,
+        "ITL": 17,
+        "E2E": 1193,
+        "efficiency": 100.0
+      },
+      "latency": {
+        "TTFT": {
+          "count": 2,
+          "mean": 183,
+          "maximum": 185,
+          "p50": 181,
+          "p95": 185,
+          "p99": 185
+        },
+        "TPOT": {
+          "count": 2,
+          "mean": 15.5,
+          "maximum": 16.0,
+          "p50": 15.0,
+          "p95": 16.0,
+          "p99": 16.0
+        },
+        "ITL": {
+          "count": 126,
+          "mean": 15.5,
+          "maximum": 17,
+          "p50": 15,
+          "p95": 17,
+          "p99": 17
+        },
+        "E2E": {
+          "count": 2,
+          "mean": 1159.5,
+          "maximum": 1193,
+          "p50": 1126,
+          "p95": 1193,
+          "p99": 1193
+        }
+      },
+      "decode_count": 2,
+      "errors": [],
+      "gpu": {
+        "util": null,
+        "memory": null
+      },
+      "mtp": {
+        "drafts": 120,
+        "accepted": 79,
+        "steps": 40,
+        "rate": 65.83333333333333,
+        "length": 1.975
+      },
+      "engine": {
+        "TP 2": {
+          "kv_pct": 3,
+          "waiting": 0,
+          "preemptions": 0
+        }
+      },
+      "pareto": true,
+      "input_tokens": 1024,
+      "output_tokens": 64,
+      "concurrency": 1,
+      "round_count": 1,
+      "successful_rounds": 1
+    },
+    {
+      "metrics": {
+        "input": 1605.0156739811912,
+        "output": 100.31347962382445,
+        "total": 1705.3291536050156,
+        "rps": 1.567398119122257,
+        "prefill": 17210.084033613446,
+        "decode": 60.66176470588235,
+        "TTFT": 205,
+        "TPOT": 17.0,
+        "ITL": 18,
+        "E2E": 1276,
+        "efficiency": 93.49529780564264
+      },
+      "latency": {
+        "TTFT": {
+          "count": 4,
+          "mean": 199,
+          "maximum": 205,
+          "p50": 197,
+          "p95": 205,
+          "p99": 205
+        },
+        "TPOT": {
+          "count": 4,
+          "mean": 16.5,
+          "maximum": 17.0,
+          "p50": 16.0,
+          "p95": 17.0,
+          "p99": 17.0
+        },
+        "ITL": {
+          "count": 252,
+          "mean": 16.5,
+          "maximum": 18,
+          "p50": 16,
+          "p95": 18,
+          "p99": 18
+        },
+        "E2E": {
+          "count": 4,
+          "mean": 1238.5,
+          "maximum": 1276,
+          "p50": 1209,
+          "p95": 1276,
+          "p99": 1276
+        }
+      },
+      "decode_count": 4,
+      "errors": [],
+      "gpu": {
+        "util": null,
+        "memory": null
+      },
+      "mtp": {
+        "drafts": 240,
+        "accepted": 149,
+        "steps": 80,
+        "rate": 62.083333333333336,
+        "length": 1.8625
+      },
+      "engine": {
+        "TP 2": {
+          "kv_pct": 6,
+          "waiting": 0,
+          "preemptions": 0
+        }
+      },
+      "pareto": true,
+      "input_tokens": 1024,
+      "output_tokens": 64,
+      "concurrency": 2,
+      "round_count": 1,
+      "successful_rounds": 1
+    },
+    {
+      "metrics": {
+        "input": 2721.594684385382,
+        "output": 170.09966777408638,
+        "total": 2891.6943521594685,
+        "rps": 2.6578073089700998,
+        "prefill": 28248.275862068964,
+        "decode": 51.315789473684205,
+        "TTFT": 245,
+        "TPOT": 20.0,
+        "ITL": 21,
+        "E2E": 1505,
+        "efficiency": 79.26910299003322
+      },
+      "latency": {
+        "TTFT": {
+          "count": 8,
+          "mean": 231,
+          "maximum": 245,
+          "p50": 229,
+          "p95": 245,
+          "p99": 245
+        },
+        "TPOT": {
+          "count": 8,
+          "mean": 19.5,
+          "maximum": 20.0,
+          "p50": 19.0,
+          "p95": 20.0,
+          "p99": 20.0
+        },
+        "ITL": {
+          "count": 504,
+          "mean": 19.5,
+          "maximum": 21,
+          "p50": 19,
+          "p95": 21,
+          "p99": 21
+        },
+        "E2E": {
+          "count": 8,
+          "mean": 1459.5,
+          "maximum": 1505,
+          "p50": 1438,
+          "p95": 1505,
+          "p99": 1505
+        }
+      },
+      "decode_count": 8,
+      "errors": [],
+      "gpu": {
+        "util": null,
+        "memory": null
+      },
+      "mtp": {
+        "drafts": 510,
+        "accepted": 301,
+        "steps": 170,
+        "rate": 59.01960784313726,
+        "length": 1.7705882352941176
+      },
+      "engine": {
+        "TP 2": {
+          "kv_pct": 11,
+          "waiting": 1,
+          "preemptions": 0
+        }
+      },
+      "pareto": true,
+      "input_tokens": 1024,
+      "output_tokens": 64,
+      "concurrency": 4,
+      "round_count": 1,
+      "successful_rounds": 1
+    },
+    {
+      "metrics": {
+        "input": 4173.204279164544,
+        "output": 260.825267447784,
+        "total": 4434.029546612328,
+        "rps": 4.075394803871625,
+        "prefill": 41583.756345177666,
+        "decode": 39.230769230769226,
+        "TTFT": 325,
+        "TPOT": 26.0,
+        "ITL": 27,
+        "E2E": 1963,
+        "efficiency": 60.77432501273561
+      },
+      "latency": {
+        "TTFT": {
+          "count": 16,
+          "mean": 295,
+          "maximum": 325,
+          "p50": 293,
+          "p95": 325,
+          "p99": 325
+        },
+        "TPOT": {
+          "count": 16,
+          "mean": 25.5,
+          "maximum": 26.0,
+          "p50": 25.0,
+          "p95": 26.0,
+          "p99": 26.0
+        },
+        "ITL": {
+          "count": 1008,
+          "mean": 25.5,
+          "maximum": 27,
+          "p50": 25,
+          "p95": 27,
+          "p99": 27
+        },
+        "E2E": {
+          "count": 16,
+          "mean": 1901.5,
+          "maximum": 1963,
+          "p50": 1896,
+          "p95": 1963,
+          "p99": 1963
+        }
+      },
+      "decode_count": 16,
+      "errors": [],
+      "gpu": {
+        "util": null,
+        "memory": null
+      },
+      "mtp": {
+        "drafts": 1110,
+        "accepted": 599,
+        "steps": 370,
+        "rate": 53.96396396396396,
+        "length": 1.6189189189189188
+      },
+      "engine": {
+        "TP 2": {
+          "kv_pct": 21,
+          "waiting": 2,
+          "preemptions": 0
+        }
+      },
+      "pareto": true,
+      "input_tokens": 1024,
+      "output_tokens": 64,
+      "concurrency": 8,
+      "round_count": 1,
+      "successful_rounds": 1
+    },
+    {
+      "metrics": {
+        "input": 2564.8090169067,
+        "output": 40.07514088916719,
+        "total": 2604.8841577958674,
+        "rps": 0.6261740763932373,
+        "prefill": 10625.162127107653,
+        "decode": 60.66176470588235,
+        "TTFT": 526,
+        "TPOT": 17.0,
+        "ITL": 18,
+        "E2E": 1597,
+        "efficiency": 100.0
+      },
+      "latency": {
+        "TTFT": {
+          "count": 2,
+          "mean": 524,
+          "maximum": 526,
+          "p50": 522,
+          "p95": 526,
+          "p99": 526
+        },
+        "TPOT": {
+          "count": 2,
+          "mean": 16.5,
+          "maximum": 17.0,
+          "p50": 16.0,
+          "p95": 17.0,
+          "p99": 17.0
+        },
+        "ITL": {
+          "count": 126,
+          "mean": 16.5,
+          "maximum": 18,
+          "p50": 16,
+          "p95": 18,
+          "p99": 18
+        },
+        "E2E": {
+          "count": 2,
+          "mean": 1563.5,
+          "maximum": 1597,
+          "p50": 1530,
+          "p95": 1597,
+          "p99": 1597
+        }
+      },
+      "decode_count": 2,
+      "errors": [],
+      "gpu": {
+        "util": null,
+        "memory": null
+      },
+      "mtp": {
+        "drafts": 120,
+        "accepted": 77,
+        "steps": 40,
+        "rate": 64.16666666666667,
+        "length": 1.925
+      },
+      "engine": {
+        "TP 2": {
+          "kv_pct": 6,
+          "waiting": 0,
+          "preemptions": 0
+        }
+      },
+      "pareto": true,
+      "input_tokens": 4096,
+      "output_tokens": 64,
+      "concurrency": 1,
+      "round_count": 1,
+      "successful_rounds": 1
+    },
+    {
+      "metrics": {
+        "input": 8262.22894604135,
+        "output": 129.0973272818961,
+        "total": 8391.326273323248,
+        "rps": 2.0171457387796266,
+        "prefill": 38595.99528857479,
+        "decode": 46.53679653679654,
+        "TTFT": 604,
+        "TPOT": 23.0,
+        "ITL": 24,
+        "E2E": 2049,
+        "efficiency": 80.53454362077659
+      },
+      "latency": {
+        "TTFT": {
+          "count": 24,
+          "mean": 583,
+          "maximum": 608,
+          "p50": 582,
+          "p95": 604,
+          "p99": 608
+        },
+        "TPOT": {
+          "count": 24,
+          "mean": 21.5,
+          "maximum": 23.0,
+          "p50": 21.0,
+          "p95": 23.0,
+          "p99": 23.0
+        },
+        "ITL": {
+          "count": 1512,
+          "mean": 21.5,
+          "maximum": 24,
+          "p50": 21,
+          "p95": 24,
+          "p99": 24
+        },
+        "E2E": {
+          "count": 24,
+          "mean": 1937.5,
+          "maximum": 2057,
+          "p50": 1916,
+          "p95": 2049,
+          "p99": 2057
+        }
+      },
+      "decode_count": 24,
+      "errors": [],
+      "gpu": {
+        "util": null,
+        "memory": null
+      },
+      "mtp": {
+        "drafts": 1596,
+        "accepted": 908,
+        "steps": 532,
+        "rate": 56.8922305764411,
+        "length": 1.7067669172932332
+      },
+      "engine": {
+        "TP 2": {
+          "kv_pct": 23,
+          "waiting": 1,
+          "preemptions": 0
+        }
+      },
+      "pareto": true,
+      "input_tokens": 4096,
+      "output_tokens": 64,
+      "concurrency": 4,
+      "round_count": 3,
+      "successful_rounds": 3
+    },
+    {
+      "metrics": {
+        "input": 13843.68398817068,
+        "output": 216.30756231516688,
+        "total": 14059.991550485847,
+        "rps": 3.3798056611744824,
+        "prefill": 68768.10073452257,
+        "decode": 37.749287749287745,
+        "TTFT": 666,
+        "TPOT": 27.0,
+        "ITL": 28,
+        "E2E": 2367,
+        "efficiency": 67.4693705111956
+      },
+      "latency": {
+        "TTFT": {
+          "count": 16,
+          "mean": 636,
+          "maximum": 666,
+          "p50": 634,
+          "p95": 666,
+          "p99": 666
+        },
+        "TPOT": {
+          "count": 16,
+          "mean": 26.5,
+          "maximum": 27.0,
+          "p50": 26.0,
+          "p95": 27.0,
+          "p99": 27.0
+        },
+        "ITL": {
+          "count": 1008,
+          "mean": 26.5,
+          "maximum": 28,
+          "p50": 26,
+          "p95": 28,
+          "p99": 28
+        },
+        "E2E": {
+          "count": 16,
+          "mean": 2305.5,
+          "maximum": 2367,
+          "p50": 2300,
+          "p95": 2367,
+          "p99": 2367
+        }
+      },
+      "decode_count": 16,
+      "errors": [],
+      "gpu": {
+        "util": null,
+        "memory": null
+      },
+      "mtp": {
+        "drafts": 1200,
+        "accepted": 624,
+        "steps": 400,
+        "rate": 52.0,
+        "length": 1.56
+      },
+      "engine": {
+        "TP 2": {
+          "kv_pct": 41,
+          "waiting": 3,
+          "preemptions": 1
+        }
+      },
+      "pareto": true,
+      "input_tokens": 4096,
+      "output_tokens": 64,
+      "concurrency": 8,
+      "round_count": 1,
+      "successful_rounds": 1
+    },
+    {
+      "metrics": {
+        "input": 3873.286052009456,
+        "output": 30.260047281323875,
+        "total": 3903.5460992907797,
+        "rps": 0.47281323877068554,
+        "prefill": 10814.521452145214,
+        "decode": 57.189542483660134,
+        "TTFT": 981,
+        "TPOT": 18.0,
+        "ITL": 19,
+        "E2E": 2115,
+        "efficiency": 100.0
+      },
+      "latency": {
+        "TTFT": {
+          "count": 2,
+          "mean": 979,
+          "maximum": 981,
+          "p50": 977,
+          "p95": 981,
+          "p99": 981
+        },
+        "TPOT": {
+          "count": 2,
+          "mean": 17.5,
+          "maximum": 18.0,
+          "p50": 17.0,
+          "p95": 18.0,
+          "p99": 18.0
+        },
+        "ITL": {
+          "count": 126,
+          "mean": 17.5,
+          "maximum": 19,
+          "p50": 17,
+          "p95": 19,
+          "p99": 19
+        },
+        "E2E": {
+          "count": 2,
+          "mean": 2081.5,
+          "maximum": 2115,
+          "p50": 2048,
+          "p95": 2115,
+          "p99": 2115
+        }
+      },
+      "decode_count": 2,
+      "errors": [],
+      "gpu": {
+        "util": 41,
+        "memory": 21.0234375
+      },
+      "mtp": {
+        "drafts": 120,
+        "accepted": 72,
+        "steps": 40,
+        "rate": 60.0,
+        "length": 1.8
+      },
+      "engine": {
+        "TP 2": {
+          "kv_pct": 10,
+          "waiting": 0,
+          "preemptions": 0
+        }
+      },
+      "pareto": true,
+      "input_tokens": 8192,
+      "output_tokens": 64,
+      "concurrency": 1,
+      "round_count": 1,
+      "successful_rounds": 1
+    },
+    {
+      "metrics": {
+        "input": 7454.049135577799,
+        "output": 58.23475887170155,
+        "total": 7512.2838944495,
+        "rps": 0.9099181073703367,
+        "prefill": 21264.11421155094,
+        "decode": 54.09356725146199,
+        "TTFT": 1001,
+        "TPOT": 19.0,
+        "ITL": 20,
+        "E2E": 2198,
+        "efficiency": 96.22383985441311
+      },
+      "latency": {
+        "TTFT": {
+          "count": 4,
+          "mean": 995,
+          "maximum": 1001,
+          "p50": 993,
+          "p95": 1001,
+          "p99": 1001
+        },
+        "TPOT": {
+          "count": 4,
+          "mean": 18.5,
+          "maximum": 19.0,
+          "p50": 18.0,
+          "p95": 19.0,
+          "p99": 19.0
+        },
+        "ITL": {
+          "count": 252,
+          "mean": 18.5,
+          "maximum": 20,
+          "p50": 18,
+          "p95": 20,
+          "p99": 20
+        },
+        "E2E": {
+          "count": 4,
+          "mean": 2160.5,
+          "maximum": 2198,
+          "p50": 2131,
+          "p95": 2198,
+          "p99": 2198
+        }
+      },
+      "decode_count": 4,
+      "errors": [],
+      "gpu": {
+        "util": 63,
+        "memory": 25.4296875
+      },
+      "mtp": {
+        "drafts": 270,
+        "accepted": 157,
+        "steps": 90,
+        "rate": 58.148148148148145,
+        "length": 1.7444444444444445
+      },
+      "engine": {
+        "TP 2": {
+          "kv_pct": 20,
+          "waiting": 1,
+          "preemptions": 0
+        }
+      },
+      "pareto": true,
+      "input_tokens": 8192,
+      "output_tokens": 64,
+      "concurrency": 2,
+      "round_count": 1,
+      "successful_rounds": 1
+    },
+    {
+      "metrics": {
+        "input": 13501.44210960033,
+        "output": 105.48001648125258,
+        "total": 13606.922126081581,
+        "rps": 1.6481252575195715,
+        "prefill": 41139.98744507219,
+        "decode": 46.53679653679654,
+        "TTFT": 1041,
+        "TPOT": 22.0,
+        "ITL": 23,
+        "E2E": 2427,
+        "efficiency": 87.14462299134735
+      },
+      "latency": {
+        "TTFT": {
+          "count": 8,
+          "mean": 1027,
+          "maximum": 1041,
+          "p50": 1025,
+          "p95": 1041,
+          "p99": 1041
+        },
+        "TPOT": {
+          "count": 8,
+          "mean": 21.5,
+          "maximum": 22.0,
+          "p50": 21.0,
+          "p95": 22.0,
+          "p99": 22.0
+        },
+        "ITL": {
+          "count": 504,
+          "mean": 21.5,
+          "maximum": 23,
+          "p50": 21,
+          "p95": 23,
+          "p99": 23
+        },
+        "E2E": {
+          "count": 8,
+          "mean": 2381.5,
+          "maximum": 2427,
+          "p50": 2360,
+          "p95": 2427,
+          "p99": 2427
+        }
+      },
+      "decode_count": 8,
+      "errors": [],
+      "gpu": {
+        "util": 86.75,
+        "memory": 34.2265625
+      },
+      "mtp": {
+        "drafts": 600,
+        "accepted": 318,
+        "steps": 200,
+        "rate": 53.0,
+        "length": 1.59
+      },
+      "engine": {
+        "TP 2": {
+          "kv_pct": 39,
+          "waiting": 1,
+          "preemptions": 0
+        }
+      },
+      "pareto": true,
+      "input_tokens": 8192,
+      "output_tokens": 64,
+      "concurrency": 4,
+      "round_count": 1,
+      "successful_rounds": 1
+    },
+    {
+      "metrics": {},
+      "latency": {},
+      "decode_count": 0,
+      "errors": [
+        "oom"
+      ],
+      "gpu": {
+        "util": null,
+        "memory": null
+      },
+      "mtp": null,
+      "engine": {},
+      "pareto": false,
+      "input_tokens": 8192,
+      "output_tokens": 64,
+      "concurrency": 8,
+      "round_count": 1,
+      "successful_rounds": 0
+    },
+    {
+      "metrics": {
+        "input": 2508.2669932639315,
+        "output": 39.19167176974893,
+        "total": 2547.4586650336805,
+        "rps": 0.3061849357011635,
+        "prefill": 10814.521452145214,
+        "decode": 57.215328237710985,
+        "TTFT": 981,
+        "TPOT": 17.992125984251967,
+        "ITL": 19,
+        "E2E": 3266,
+        "efficiency": 100.0
+      },
+      "latency": {
+        "TTFT": {
+          "count": 2,
+          "mean": 979,
+          "maximum": 981,
+          "p50": 977,
+          "p95": 981,
+          "p99": 981
+        },
+        "TPOT": {
+          "count": 2,
+          "mean": 17.492125984251967,
+          "maximum": 17.992125984251967,
+          "p50": 16.992125984251967,
+          "p95": 17.992125984251967,
+          "p99": 17.992125984251967
+        },
+        "ITL": {
+          "count": 254,
+          "mean": 17.492125984251967,
+          "maximum": 19,
+          "p50": 17,
+          "p95": 19,
+          "p99": 19
+        },
+        "E2E": {
+          "count": 2,
+          "mean": 3200.5,
+          "maximum": 3266,
+          "p50": 3135,
+          "p95": 3266,
+          "p99": 3266
+        }
+      },
+      "decode_count": 2,
+      "errors": [],
+      "gpu": {
+        "util": null,
+        "memory": null
+      },
+      "mtp": null,
+      "engine": {},
+      "pareto": false,
+      "input_tokens": 8192,
+      "output_tokens": 128,
+      "concurrency": 1,
+      "round_count": 1,
+      "successful_rounds": 1
+    }
+  ],
+  "usage": {
+    "rows": [
+      {
+        "kind": "engine",
+        "metric": "kv_pct",
+        "device": "TP 2",
+        "stats": {
+          "count": 38,
+          "mean": 17.55263157894737,
+          "maximum": 41,
+          "p50": 16,
+          "p95": 39,
+          "p99": 41
+        },
+        "covered": 10
+      },
+      {
+        "kind": "gpu",
+        "metric": "util_pct",
+        "device": "GPU 0",
+        "stats": {
+          "count": 12,
+          "mean": 64.5,
+          "maximum": 96,
+          "p50": 64,
+          "p95": 96,
+          "p99": 96
+        },
+        "covered": 3
+      },
+      {
+        "kind": "gpu",
+        "metric": "memory_mib",
+        "device": "GPU 0",
+        "stats": {
+          "count": 12,
+          "mean": 26.642578125,
+          "maximum": 34.21875,
+          "p50": 25.01953125,
+          "p95": 34.21875,
+          "p99": 34.21875
+        },
+        "covered": 3
+      },
+      {
+        "kind": "gpu",
+        "metric": "power_w",
+        "device": "GPU 0",
+        "stats": {
+          "count": 12,
+          "mean": 185,
+          "maximum": 255,
+          "p50": 191,
+          "p95": 255,
+          "p99": 255
+        },
+        "covered": 3
+      },
+      {
+        "kind": "gpu",
+        "metric": "util_pct",
+        "device": "GPU 1",
+        "stats": {
+          "count": 12,
+          "mean": 62.666666666666664,
+          "maximum": 95,
+          "p50": 63,
+          "p95": 95,
+          "p99": 95
+        },
+        "covered": 3
+      },
+      {
+        "kind": "gpu",
+        "metric": "memory_mib",
+        "device": "GPU 1",
+        "stats": {
+          "count": 12,
+          "mean": 26.650390625,
+          "maximum": 34.2265625,
+          "p50": 25.02734375,
+          "p95": 34.2265625,
+          "p99": 34.2265625
+        },
+        "covered": 3
+      },
+      {
+        "kind": "gpu",
+        "metric": "power_w",
+        "device": "GPU 1",
+        "stats": {
+          "count": 12,
+          "mean": 179.91666666666666,
+          "maximum": 249,
+          "p50": 188,
+          "p95": 249,
+          "p99": 249
+        },
+        "covered": 3
+      },
+      {
+        "kind": "cpu",
+        "metric": "util_pct",
+        "device": "host",
+        "stats": {
+          "count": 12,
+          "mean": 12.5,
+          "maximum": 20,
+          "p50": 12,
+          "p95": 20,
+          "p99": 20
+        },
+        "covered": 3
+      },
+      {
+        "kind": "memory",
+        "metric": "used_gib",
+        "device": "host",
+        "stats": {
+          "count": 12,
+          "mean": 55.166666666666664,
+          "maximum": 61,
+          "p50": 55,
+          "p95": 61,
+          "p99": 61
+        },
+        "covered": 3
+      }
+    ],
+    "points": [
+      [
+        1024,
+        64,
+        1
+      ],
+      [
+        1024,
+        64,
+        2
+      ],
+      [
+        1024,
+        64,
+        4
+      ],
+      [
+        1024,
+        64,
+        8
+      ],
+      [
+        4096,
+        64,
+        1
+      ],
+      [
+        4096,
+        64,
+        4
+      ],
+      [
+        4096,
+        64,
+        8
+      ],
+      [
+        8192,
+        64,
+        1
+      ],
+      [
+        8192,
+        64,
+        2
+      ],
+      [
+        8192,
+        64,
+        4
+      ]
+    ],
+    "rounds": 12,
+    "capacities": {
+      "memory_mib": 80,
+      "used_gib": 512,
+      "kv_pct": 100,
+      "util_pct": 100
+    },
+    "power_scale": 300
+  }
+}

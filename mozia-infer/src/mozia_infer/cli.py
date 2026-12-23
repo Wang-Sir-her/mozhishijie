@@ -44,9 +44,9 @@ def main(argv=None) -> int:
     accept = commands.add_parser("accept", help="验收模型部署能力")
     accept.add_argument("path", nargs="?", default="mozia-infer.yaml")
     accept.add_argument("--format", choices=("text", "json"), default="text")
-    report_parser = commands.add_parser("report", help="从验收报告 JSON 生成离线 HTML")
+    report_parser = commands.add_parser("report", help="汇总矩阵原始数据或从报告 JSON 生成离线 HTML")
     report_parser.add_argument("data", type=Path)
-    report_parser.add_argument("-o", "--output", type=Path, required=True)
+    report_parser.add_argument("-o", "--output", type=Path, required=True, help="新矩阵产物目录、统计 .json 或离线 .html")
     archive = commands.add_parser("archive", help="archive and checksum test results")
     archive.add_argument("result_directory")
     archive.add_argument("--output", help="zip archive path")
@@ -55,11 +55,9 @@ def main(argv=None) -> int:
     args = parser.parse_args(argv)
     try:
         if args.command == "report":
-            from .reports.acceptance import load, render
+            from .reports.bundle import generate
 
-            if args.output.suffix.lower() != ".html" or args.output.resolve() == args.data.resolve():
-                raise ValueError("输出应为独立的 .html 文件")
-            args.output.write_text(render(load(args.data)), encoding="utf-8")
+            generate(args.data, args.output)
             print(f"created {args.output}")
             return 0
         if args.command == "config" and args.config_command == "init":

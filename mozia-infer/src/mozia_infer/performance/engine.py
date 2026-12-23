@@ -72,6 +72,10 @@ def build_config(config: MoziaConfig, name: str, directory: Path, plan=None) -> 
     if target.tokenizer:
         base["tokenizer"] = {"pretrained_model_name_or_path": target.tokenizer}
     base["report"].update(PERFORMANCE_TESTS[name].report_options(test.options))
+    if name == 'matrix' and plan:
+        base['report']['request_lifecycle'].update(
+            per_request=True, per_request_fields=dict(request=False, response=False, info=False,
+                                                      response_chunks=False, computed_metrics=True))
     if "type" in test.inference_perf.get("data", {}):
         base["data"] = {}
     merged = merge_config(base, plan or {})
@@ -113,15 +117,16 @@ def _launch(command, cwd, env, timeout, stdout, stderr):
             raise
 
 
-def _case(config, name, folder, cwd, plan, timeout):
-    settings = build_config(config, name, folder, plan)
+def _case(config, name, folder, cwd, plan, timeout, storage=None):
+    storage = storage or folder
+    settings = build_config(config, name, storage, plan)
     config_file = folder / "inference-perf.yaml"
     config_file.write_text(
         yaml.safe_dump(redact(settings), sort_keys=False), encoding="utf-8"
     )
     execution = config.execution
     command = engine_command(execution, cwd)
-    stdout, stderr = folder / "stdout.log", folder / "stderr.log"
+    stdout, stderr = storage / "stdout.log", storage / "stderr.log"
     result = {
         "command": (command[0], "--config_file", str(config_file)),
         "stdout_file": str(stdout),
@@ -141,7 +146,7 @@ def _case(config, name, folder, cwd, plan, timeout):
         return result | failure(ErrorType.TIMEOUT, "test timeout")
     finally:
         hidden = secrets(config)
-        for item in folder.rglob("*"):
+        for item in storage.rglob("*"):
             if (
                 item.is_file()
                 and not item.is_symlink()
@@ -156,7 +161,7 @@ def _case(config, name, folder, cwd, plan, timeout):
         )
     strategy = PERFORMANCE_TESTS[name]
     try:
-        metrics = validate_reports(folder, settings, strategy.require_goodput)
+        metrics = validate_reports(storage, settings, strategy.require_goodput)
     except (
         OSError,
         ValueError,
@@ -172,15 +177,14 @@ def _case(config, name, folder, cwd, plan, timeout):
     result.update(metrics=metrics, meets_threshold=passed, status=Status.PASSED.value)
     if not passed:
         result.update(failure(ErrorType.THRESHOLD, "performance threshold not met"))
-    if not config.output.keep_raw and passed:
-        for pattern in (
-            "*per_request_lifecycle_metrics.json",
-            "*per_session_lifecycle_metrics.json",
-            "*raw_time_series*.json",
-        ):
-            for item in folder.glob(pattern):
-                item.unlink()
     return result
+
+
+def _remove_details(folder):
+    for pattern in ('*per_request_lifecycle_metrics.json', '*per_session_lifecycle_metrics.json',
+                    '*raw_time_series*.json'):
+        for item in folder.glob(pattern):
+            item.unlink()
 
 
 def execute(config: MoziaConfig, name: str, directory: Path, cwd: Path) -> dict:
@@ -192,19 +196,25 @@ def execute(config: MoziaConfig, name: str, directory: Path, cwd: Path) -> dict:
     records = []
     deadline = time.monotonic() + config.execution.timeout_seconds
     summary = {"cases": records, "planned": len(cases)}
+    matrix = name == 'matrix' and 'native' not in cases[0][0]
+    cleanup = []
     for index, (params, plan) in enumerate(cases, 1):
         folder = directory if len(cases) == 1 else directory / f"case-{index:04d}"
         folder.mkdir(exist_ok=True)
+        storage = directory / 'raw' / f'case-{index:04d}' if matrix else folder
+        storage.mkdir(mode=0o700, parents=True, exist_ok=True)
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             details = failure(ErrorType.TIMEOUT, "test deadline exceeded")
         else:
-            details = _case(config, name, folder, cwd, plan, remaining)
+            details = _case(config, name, folder, cwd, plan, remaining, storage)
         record = {"parameters": params, "folder": folder.name, **details}
         records.append(record)
         write_json(folder / "case-result.json", record)
         write_json(directory / "performance-summary.json", summary)
         if details["status"] == Status.PASSED:
+            if not config.output.keep_raw:
+                cleanup.append(storage)
             continue
         if details["status"] == Status.TIMEOUT or not strategy.continue_after_failure(
             record
@@ -219,6 +229,12 @@ def execute(config: MoziaConfig, name: str, directory: Path, cwd: Path) -> dict:
         summary["error"] = failed["error"]
         summary["category"] = failed["category"]
     write_json(directory / "performance-summary.json", summary)
+    if matrix:
+        from ..reports.native_matrix import export_matrix
+
+        export_matrix(directory, config, cases, records)
+    for folder in cleanup:
+        _remove_details(folder)
     focus = (
         (records[-1] | failed)
         if failed
