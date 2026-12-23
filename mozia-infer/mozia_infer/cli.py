@@ -7,6 +7,7 @@ from .config import ConfigError, load_config, render_config, write_example_confi
 from .environment import run_environment_check
 from .executor import run_tests
 from .acceptance import run_acceptance
+from .archive import archive_results, verify_archive
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="mozia-infer")
@@ -26,6 +27,11 @@ def main(argv=None) -> int:
     accept = commands.add_parser("accept", help="验收模型部署能力")
     accept.add_argument("path", nargs="?", default="mozia-infer.yaml")
     accept.add_argument("--format", choices=("text", "json"), default="text")
+    archive = commands.add_parser("archive", help="archive and checksum test results")
+    archive.add_argument("result_directory")
+    archive.add_argument("--output", help="zip archive path")
+    verify = commands.add_parser("verify", help="verify an archived result package")
+    verify.add_argument("archive_path")
     args = parser.parse_args(argv)
     try:
         if args.command == "config" and args.config_command == "init":
@@ -59,6 +65,18 @@ def main(argv=None) -> int:
                     print(f"[{check.status.upper()}] {check.name}: {check.message}{suffix}")
                 print("deployment acceptance: " + ("PASSED" if report.passed else "FAILED"))
             return 0 if report.passed else 1
+        if args.command == "archive":
+            destination = archive_results(args.result_directory, args.output)
+            print(f"created {destination}")
+            return 0
+        if args.command == "verify":
+            valid, errors = verify_archive(args.archive_path)
+            if valid:
+                print(f"archive verified: {args.archive_path}")
+                return 0
+            for error in errors:
+                print(f"[FAIL] {error}", file=sys.stderr)
+            return 1
         return 0
     except (ConfigError, OSError, yaml.YAMLError) as exc:
         print(f"mozia-infer: error: {exc}", file=sys.stderr); return 2
