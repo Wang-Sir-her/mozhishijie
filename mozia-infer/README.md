@@ -18,7 +18,7 @@ uv run python -m unittest discover -s tests -v
 
 ```bash
 uv venv --python 3.12 .venv-perf
-uv pip install --python .venv-perf/bin/python ../inference-perf
+uv pip install --python .venv-perf/bin/python 'inference-perf==0.7.1'
 export INFERENCE_PERF="$PWD/.venv-perf/bin/inference-perf"
 export MODEL_URL=http://127.0.0.1:8000
 export MODEL_NAME=Qwen/Qwen3-8B
@@ -45,6 +45,8 @@ mozia-infer run examples/deepseek-ppu.yaml --format json
 
 ## 测试选择
 
+独立执行器、完整示例与判定口径见 [运行指南](docs/execution.md)。验收不依赖外部引擎，性能使用 Inference Perf，精度使用 EvalScope，Prometheus 按需配置。
+
 完整示例 examples/mozia-infer.yaml 默认启用 accept。配置 tests 后只执行列出且启用的项目。修改 enabled 后可在 run 的配置路径后指定项目名。启用 accept 后，批次会先验收，预检或验收失败会跳过后续任务。独立命令 accept 直接执行验收并写报告。使用 run 生成完整批次和归档。
 
 | 项目 | 配置与判定 |
@@ -53,7 +55,8 @@ mozia-infer run examples/deepseek-ppu.yaml --format json
 | matrix | 对输入长度、输出长度、并发数做笛卡尔积，requests 为每组总请求数 |
 | capacity | 按 rates 和 seconds 或 concurrency 和 requests 逐档测试。slo 单位为秒。以达标请求数除以提交请求数，与 min_attainment 比较，报告实测最高合格档位 |
 | stress | 递增 rates，max_rate 控制上限，某档失败后停止加压。启用 probe_target 时对真实服务发起恢复探测。压力测试失败会跳过批次剩余任务 |
-| soak | 按 window_seconds 分窗，对照首窗计算吞吐和延迟的最大相对变化，超过 max_drift 失败。每窗各启一个引擎进程，窗口间有启动间隔 |
+| soak | 交付使用 continuous: true，一次发压按窗口校验实际负载、错误率和延迟变化。旧模式每窗各启一个进程，有启动间隔 |
+| accuracy | EvalScope 规则评分，可指定最低分和同题集回归基线 |
 | replay | 使用 trace.csv 的时间戳和输入输出长度生成随机请求。可指定 speed 倍速或 interval_ms 固定间隔。核对回放请求数与行数 |
 
 | 扩展验收 | 检查内容 |
@@ -74,6 +77,14 @@ mozia-infer run examples/deepseek-ppu.yaml --format json
 
 run 写入配置快照、环境报告、任务目录、validation-report 和 run 总表。output.format 控制批次与任务报告格式，性能明细使用 JSON。keep_raw 关闭时会删除通过用例的逐请求、逐会话和原始时序明细。output.archive 默认开启，自动创建 ZIP、逐文件复核 SHA-256 并在 ZIP 旁写入 verification.json。手工归档可执行 mozia-infer archive 结果目录，复核可执行 mozia-infer verify 归档路径。归档完整性和测试是否通过分别见校验回执与批次总表。
 
-命令结果写入 stdout，诊断写入 stderr。退出码 0 表示成功，1 表示检查或测试失败，2 表示输入或文件操作错误，130 表示中断。引擎日志位于用例的 stdout.log 与 stderr.log。配置快照隐藏密钥、环境变量值和额外命令参数。原始引擎报告可能含请求内容，分享前请检查。
+默认 `run` 在整批测量结束后生成报告。分开执行时，`--no-report` 保留原始数据和实时门禁结果，跳过本工具的报告生成。把下面的 `TASK` 换成具体任务路径，例如 `examples/results/<时间戳>/matrix`。
+
+```sh
+mozia-infer run examples/delivery.yaml --no-report --format json
+mozia-infer analyze "$TASK/raw" -o "$TASK/report.json"
+mozia-infer report "$TASK/report.json" -o "$TASK/report.html"
+```
+
+命令结果写入 stdout，诊断写入 stderr。退出码 0 表示成功，1 表示检查、测试或交付失败，2 表示输入或文件操作错误，130 表示中断，143 表示收到 SIGTERM。引擎日志路径见任务摘要。配置快照隐藏密钥、环境变量值和额外命令参数。原始引擎报告可能含请求内容，分享前请检查。
 
 [目录职责、扩展测试与 Python 导入说明](docs/architecture.md)

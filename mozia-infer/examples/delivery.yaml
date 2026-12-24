@@ -1,0 +1,45 @@
+version: 1
+target:
+  base_url: ${MODEL_URL:-http://127.0.0.1:8000}
+  model: ${MODEL_NAME:-Qwen/Qwen3-8B}
+  tokenizer: ${MODEL_TOKENIZER:-}
+  api_key: ${MODEL_API_KEY:-}
+  server_type: vllm
+  api_type: chat
+execution:
+  inference_perf_command: ${INFERENCE_PERF:-inference-perf}
+  evalscope_command: ${EVALSCOPE:-evalscope}
+  timeout_seconds: 90000
+tests:
+  accept: {}
+  matrix:
+    enabled: false
+    options: {input_tokens: [1024, 4096], output_tokens: [128], concurrency: [1, 4], requests: 32}
+  capacity:
+    enabled: false
+    inference_perf:
+      load:
+        type: constant
+        sweep: {type: linear, num_requests: 100, timeout: 60, num_stages: 6, stage_duration: 120}
+      report:
+        goodput:
+          constraints: {ttft: 2.0, tpot: 0.05}
+    options:
+      max_error_rate: 0.001
+      min_attainment: 0.99
+      min_load: 0.95
+      verify_seconds: 600
+      min_requests: 1000
+  soak:
+    enabled: false
+    options: {continuous: true, rate: 2, seconds: 86400, window_seconds: 3600, min_load: 0.99, max_drift: 0.10, max_error_rate: 0.001}
+  replay:
+    enabled: false
+    options: {file: trace.csv, speed: 1}
+  accuracy:
+    enabled: false
+    options: {datasets: [gsm8k], limit: 20, seed: 42, batch_size: 1}
+output:
+  directory: ./results/{timestamp}
+  archive: true
+  keep_raw: true

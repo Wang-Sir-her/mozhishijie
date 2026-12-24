@@ -21,7 +21,7 @@ uv run --locked mozia-infer report examples/reports/acceptance.json -o acceptanc
 - `info.environment`：仅传入受测服务显式设置的部署变量，按变量名和单行字符串组成对象，如 `{"OMP_NUM_THREADS":"12"}`。不读取渲染进程的环境。仅展示 `PUBLIC_ENV` 中名称和格式均匹配的值，其余值隐藏；空对象显示「无」。不要传入凭据或完整环境转储。
 - `gpu_count`、`context`（服务生效的最大上下文）、`max_sequences`（配置的最大并发序列数）填正整数，`vram_gib`、`memory_gib` 填正数。`startup` 保留脱敏的完整启动命令。单位写在标签中，不在数据值中附加解释或推断。模拟命令仅供排版。
 - `disabled`：验收前声明的不适用用例键列表。未启用项不得同时提交结果。
-- `results`：按 [JSON Schema](../src/mozia_infer/reports/results.schema.json) 校验。`accept-2.0.0` 不接受旧版结果文本。`pass` 和 `fail` 必须携带用例专属的 `actual` 对象；字段名、类型、范围和枚举固定，不接受额外字段。缺失用例计未执行，显式 `not_run` 只填状态。
+- `results`：按 [JSON Schema](../src/mozia_infer/reports/schemas/results.schema.json) 校验。`accept-2.0.0` 不接受旧版结果文本。`pass` 和 `fail` 必须携带用例专属的 `actual` 对象；字段名、类型、范围和枚举固定，不接受额外字段。缺失用例计未执行，显式 `not_run` 只填状态。
 - `results.<用例键>.observations`：可选逐次证据数组。请求参数使用 `parameters` 对象。仅 `raw_input`、`raw_output`、`expected_output`、`error_message` 存放输入、输出、标准答案和错误原文，`evidence` 填归档相对路径。逐次证据不重复计入用例总数。
 
 以下是 `results` 的片段。标签、单位、布尔值显示方式由 `measurements.j2` 定义，正文与附录共用。不要从旧版中文描述猜测字段值。

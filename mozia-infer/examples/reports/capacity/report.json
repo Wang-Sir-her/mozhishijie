@@ -1,0 +1,522 @@
+{
+  "suite": "capacity-demo-1.0.0",
+  "demo": true,
+  "service": "Demo-32B · 对话服务",
+  "scenario": "容量与压力测试",
+  "date": "2026-12-23",
+  "info": {
+    "accelerator": "Demo GPU",
+    "gpu_count": 2,
+    "vram_gib": 80,
+    "cpu": "Demo CPU 96C",
+    "memory_gib": 512,
+    "os": "Linux x86_64",
+    "driver": "6.0",
+    "runtime": "Demo Runtime 4.0",
+    "engine": "Demo Engine 2.4",
+    "model": "Demo-32B-Instruct",
+    "parameters": "32B",
+    "precision": "BF16",
+    "quantization": "无",
+    "image": "demo/serve:2.4.0",
+    "context": 131072,
+    "max_sequences": 32,
+    "parallel": "TP=2",
+    "startup": "demo-engine serve /models/Demo-32B-Instruct --tensor-parallel 2 --context-length 131072 --max-active-sequences 32 --disable-prefix-cache",
+    "environment": {
+      "CUDA_VISIBLE_DEVICES": "0,1",
+      "OMP_NUM_THREADS": "12"
+    },
+    "period": "2026-12-23 09:00–09:42 UTC+8",
+    "tool": "mozia-infer 0.1.0-demo"
+  },
+  "config": {
+    "dataset": "synthetic",
+    "seed": 42,
+    "mix": [
+      {
+        "input_tokens": 1024,
+        "output_tokens": 64,
+        "share_pct": 50
+      },
+      {
+        "input_tokens": 4096,
+        "output_tokens": 128,
+        "share_pct": 30
+      },
+      {
+        "input_tokens": 8192,
+        "output_tokens": 256,
+        "share_pct": 20
+      }
+    ],
+    "load": "constant",
+    "sweep": "linear",
+    "stage_s": 120,
+    "steady_s": 600,
+    "ttft_ms": 2000,
+    "tpot_ms": 50,
+    "success_pct": 99.9,
+    "attainment_pct": 99,
+    "target_rps": null,
+    "overload_rps": 18,
+    "overload_s": 120,
+    "restore_rps": 6,
+    "deadline_s": 90,
+    "hold_s": 60,
+    "window_s": 30,
+    "queue_limit": 2,
+    "stop_5xx_pct": 5
+  },
+  "scan": [
+    {
+      "rps": 1,
+      "actual_rps": 1,
+      "duration_s": 120,
+      "sent": 120,
+      "successful": 120,
+      "good": 120,
+      "throughput_rps": 1.0,
+      "goodput_rps": 1.0,
+      "goodput_tokens_s": 120.0,
+      "success_pct": 100.0,
+      "attainment_pct": 100.0,
+      "ttft_ms": {
+        "p50": 140,
+        "p95": 230,
+        "p99": 340
+      },
+      "tpot_ms": {
+        "p50": 14,
+        "p95": 18,
+        "p99": 21
+      },
+      "status": "pass"
+    },
+    {
+      "rps": 3,
+      "actual_rps": 3,
+      "duration_s": 120,
+      "sent": 360,
+      "successful": 360,
+      "good": 360,
+      "throughput_rps": 3.0,
+      "goodput_rps": 3.0,
+      "goodput_tokens_s": 360.0,
+      "success_pct": 100.0,
+      "attainment_pct": 100.0,
+      "ttft_ms": {
+        "p50": 180,
+        "p95": 320,
+        "p99": 460
+      },
+      "tpot_ms": {
+        "p50": 14,
+        "p95": 20,
+        "p99": 24
+      },
+      "status": "pass"
+    },
+    {
+      "rps": 5,
+      "actual_rps": 5,
+      "duration_s": 120,
+      "sent": 600,
+      "successful": 600,
+      "good": 599,
+      "throughput_rps": 5.0,
+      "goodput_rps": 4.992,
+      "goodput_tokens_s": 599.0,
+      "success_pct": 100.0,
+      "attainment_pct": 99.833,
+      "ttft_ms": {
+        "p50": 205,
+        "p95": 410,
+        "p99": 630
+      },
+      "tpot_ms": {
+        "p50": 16,
+        "p95": 21,
+        "p99": 26
+      },
+      "status": "pass"
+    },
+    {
+      "rps": 7,
+      "actual_rps": 7,
+      "duration_s": 120,
+      "sent": 840,
+      "successful": 840,
+      "good": 838,
+      "throughput_rps": 7.0,
+      "goodput_rps": 6.983,
+      "goodput_tokens_s": 838.0,
+      "success_pct": 100.0,
+      "attainment_pct": 99.762,
+      "ttft_ms": {
+        "p50": 260,
+        "p95": 510,
+        "p99": 820
+      },
+      "tpot_ms": {
+        "p50": 17,
+        "p95": 24,
+        "p99": 29
+      },
+      "status": "pass"
+    },
+    {
+      "rps": 9,
+      "actual_rps": 9,
+      "duration_s": 120,
+      "sent": 1080,
+      "successful": 1080,
+      "good": 1076,
+      "throughput_rps": 9.0,
+      "goodput_rps": 8.967,
+      "goodput_tokens_s": 1076.0,
+      "success_pct": 100.0,
+      "attainment_pct": 99.63,
+      "ttft_ms": {
+        "p50": 320,
+        "p95": 760,
+        "p99": 1290
+      },
+      "tpot_ms": {
+        "p50": 19,
+        "p95": 28,
+        "p99": 35
+      },
+      "status": "pass"
+    },
+    {
+      "rps": 11,
+      "actual_rps": 11,
+      "duration_s": 120,
+      "sent": 1320,
+      "successful": 1319,
+      "good": 1311,
+      "throughput_rps": 10.992,
+      "goodput_rps": 10.925,
+      "goodput_tokens_s": 1311.0,
+      "success_pct": 99.924,
+      "attainment_pct": 99.318,
+      "ttft_ms": {
+        "p50": 410,
+        "p95": 1150,
+        "p99": 1780
+      },
+      "tpot_ms": {
+        "p50": 21,
+        "p95": 32,
+        "p99": 43
+      },
+      "status": "pass"
+    },
+    {
+      "rps": 13,
+      "actual_rps": 13,
+      "duration_s": 120,
+      "sent": 1560,
+      "successful": 1556,
+      "good": 1482,
+      "throughput_rps": 12.967,
+      "goodput_rps": 12.35,
+      "goodput_tokens_s": 1482.0,
+      "success_pct": 99.744,
+      "attainment_pct": 95.0,
+      "ttft_ms": {
+        "p50": 600,
+        "p95": 1940,
+        "p99": 2880
+      },
+      "tpot_ms": {
+        "p50": 26,
+        "p95": 41,
+        "p99": 55
+      },
+      "status": "fail"
+    },
+    {
+      "rps": 15,
+      "actual_rps": 15,
+      "duration_s": 120,
+      "sent": 1800,
+      "successful": 1785,
+      "good": 1431,
+      "throughput_rps": 14.875,
+      "goodput_rps": 11.925,
+      "goodput_tokens_s": 1431.0,
+      "success_pct": 99.167,
+      "attainment_pct": 79.5,
+      "ttft_ms": {
+        "p50": 850,
+        "p95": 2820,
+        "p99": 4710
+      },
+      "tpot_ms": {
+        "p50": 29,
+        "p95": 56,
+        "p99": 77
+      },
+      "status": "fail"
+    },
+    {
+      "rps": 17,
+      "actual_rps": 17,
+      "duration_s": 120,
+      "sent": 2040,
+      "successful": 1964,
+      "good": 1304,
+      "throughput_rps": 16.367,
+      "goodput_rps": 10.867,
+      "goodput_tokens_s": 1304.0,
+      "success_pct": 96.275,
+      "attainment_pct": 63.922,
+      "ttft_ms": {
+        "p50": 1300,
+        "p95": 4170,
+        "p99": 6510
+      },
+      "tpot_ms": {
+        "p50": 38,
+        "p95": 67,
+        "p99": 89
+      },
+      "status": "fail"
+    }
+  ],
+  "steady": {
+    "rps": 11,
+    "actual_rps": 11,
+    "duration_s": 600,
+    "sent": 6600,
+    "successful": 6596,
+    "good": 6552,
+    "throughput_rps": 10.993,
+    "goodput_rps": 10.92,
+    "goodput_tokens_s": 1310.4,
+    "success_pct": 99.939,
+    "attainment_pct": 99.273,
+    "ttft_ms": {
+      "p50": 420,
+      "p95": 1190,
+      "p99": 1840
+    },
+    "tpot_ms": {
+      "p50": 22,
+      "p95": 33,
+      "p99": 44
+    },
+    "status": "pass"
+  },
+  "capacity_rps": 11,
+  "windows": [
+    {
+      "start_s": -180,
+      "rps": 6,
+      "sent": 180,
+      "http_429": 0,
+      "http_5xx": 0,
+      "timeouts": 0,
+      "disconnected": 0,
+      "good": 180,
+      "success_pct": 100.0,
+      "attainment_pct": 100.0,
+      "goodput_rps": 6.0,
+      "queue_end": 1,
+      "gpu_pct": 65,
+      "kv_pct": 42,
+      "ttft_p99_ms": 710,
+      "tpot_p99_ms": 28
+    },
+    {
+      "start_s": -150,
+      "rps": 6,
+      "sent": 180,
+      "http_429": 0,
+      "http_5xx": 0,
+      "timeouts": 0,
+      "disconnected": 0,
+      "good": 180,
+      "success_pct": 100.0,
+      "attainment_pct": 100.0,
+      "goodput_rps": 6.0,
+      "queue_end": 2,
+      "gpu_pct": 67,
+      "kv_pct": 45,
+      "ttft_p99_ms": 740,
+      "tpot_p99_ms": 28
+    },
+    {
+      "start_s": -120,
+      "rps": 18,
+      "sent": 540,
+      "http_429": 15,
+      "http_5xx": 0,
+      "timeouts": 0,
+      "disconnected": 0,
+      "good": 392,
+      "success_pct": 97.222,
+      "attainment_pct": 72.593,
+      "goodput_rps": 13.067,
+      "queue_end": 18,
+      "gpu_pct": 91,
+      "kv_pct": 77,
+      "ttft_p99_ms": 2470,
+      "tpot_p99_ms": 54
+    },
+    {
+      "start_s": -90,
+      "rps": 18,
+      "sent": 540,
+      "http_429": 34,
+      "http_5xx": 1,
+      "timeouts": 1,
+      "disconnected": 0,
+      "good": 321,
+      "success_pct": 93.333,
+      "attainment_pct": 59.444,
+      "goodput_rps": 10.7,
+      "queue_end": 55,
+      "gpu_pct": 97,
+      "kv_pct": 89,
+      "ttft_p99_ms": 4420,
+      "tpot_p99_ms": 69
+    },
+    {
+      "start_s": -60,
+      "rps": 18,
+      "sent": 540,
+      "http_429": 60,
+      "http_5xx": 2,
+      "timeouts": 3,
+      "disconnected": 0,
+      "good": 282,
+      "success_pct": 87.963,
+      "attainment_pct": 52.222,
+      "goodput_rps": 9.4,
+      "queue_end": 86,
+      "gpu_pct": 99,
+      "kv_pct": 96,
+      "ttft_p99_ms": 6100,
+      "tpot_p99_ms": 79
+    },
+    {
+      "start_s": -30,
+      "rps": 18,
+      "sent": 540,
+      "http_429": 73,
+      "http_5xx": 2,
+      "timeouts": 4,
+      "disconnected": 0,
+      "good": 254,
+      "success_pct": 85.37,
+      "attainment_pct": 47.037,
+      "goodput_rps": 8.467,
+      "queue_end": 104,
+      "gpu_pct": 99,
+      "kv_pct": 97,
+      "ttft_p99_ms": 7100,
+      "tpot_p99_ms": 88
+    },
+    {
+      "start_s": 0,
+      "rps": 6,
+      "sent": 180,
+      "http_429": 6,
+      "http_5xx": 1,
+      "timeouts": 1,
+      "disconnected": 0,
+      "good": 122,
+      "success_pct": 95.556,
+      "attainment_pct": 67.778,
+      "goodput_rps": 4.067,
+      "queue_end": 32,
+      "gpu_pct": 94,
+      "kv_pct": 82,
+      "ttft_p99_ms": 3700,
+      "tpot_p99_ms": 63
+    },
+    {
+      "start_s": 30,
+      "rps": 6,
+      "sent": 180,
+      "http_429": 0,
+      "http_5xx": 0,
+      "timeouts": 0,
+      "disconnected": 0,
+      "good": 172,
+      "success_pct": 100.0,
+      "attainment_pct": 95.556,
+      "goodput_rps": 5.733,
+      "queue_end": 6,
+      "gpu_pct": 84,
+      "kv_pct": 61,
+      "ttft_p99_ms": 2150,
+      "tpot_p99_ms": 45
+    },
+    {
+      "start_s": 60,
+      "rps": 6,
+      "sent": 180,
+      "http_429": 0,
+      "http_5xx": 0,
+      "timeouts": 0,
+      "disconnected": 0,
+      "good": 180,
+      "success_pct": 100.0,
+      "attainment_pct": 100.0,
+      "goodput_rps": 6.0,
+      "queue_end": 2,
+      "gpu_pct": 69,
+      "kv_pct": 48,
+      "ttft_p99_ms": 840,
+      "tpot_p99_ms": 30
+    },
+    {
+      "start_s": 90,
+      "rps": 6,
+      "sent": 180,
+      "http_429": 0,
+      "http_5xx": 0,
+      "timeouts": 0,
+      "disconnected": 0,
+      "good": 180,
+      "success_pct": 100.0,
+      "attainment_pct": 100.0,
+      "goodput_rps": 6.0,
+      "queue_end": 1,
+      "gpu_pct": 66,
+      "kv_pct": 44,
+      "ttft_p99_ms": 760,
+      "tpot_p99_ms": 29
+    }
+  ],
+  "overload": {
+    "status": "pass",
+    "http_429": 182,
+    "http_5xx": 5,
+    "timeouts": 8,
+    "disconnected": 0,
+    "crashes": 0,
+    "restarts": 0,
+    "oom": 0,
+    "queue_peak": 104
+  },
+  "recovery": {
+    "status": "pass",
+    "service_s": 60,
+    "queue_s": 90,
+    "confirmed_s": 120,
+    "hold_s": 60,
+    "manual": 0,
+    "restarts": 0
+  },
+  "checks": {
+    "capacity": "observed",
+    "quality": "pass",
+    "survival": "pass",
+    "recovery": "pass"
+  }
+}

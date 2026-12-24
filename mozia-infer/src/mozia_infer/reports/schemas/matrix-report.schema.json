@@ -5,6 +5,12 @@
   "required":["suite","demo","service","scenario","date","info","config","totals","points","usage"],
   "properties":{
     "suite":{"const":"matrix-report-1.0.0"}, "demo":{"type":"boolean"},
+    "run_status":{"enum":["passed","failed","timeout","skipped","cancelled"]},
+    "monitoring":{"type":"object","additionalProperties":{
+      "type":"object","additionalProperties":false,"required":["count","expected","mean","peak","complete"],
+      "properties":{"count":{"$ref":"#/$defs/count"},"expected":{"$ref":"#/$defs/count"},
+        "mean":{"type":["number","null"]},"peak":{"type":["number","null"]},"complete":{"type":"boolean"}}
+    }},
     "service":{"type":"string","minLength":1}, "scenario":{"type":"string","minLength":1},
     "date":{"type":"string","format":"date"},
     "info":{"type":"object","additionalProperties":{"type":["string","number"]},"properties":{

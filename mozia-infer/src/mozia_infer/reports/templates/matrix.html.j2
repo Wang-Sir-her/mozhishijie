@@ -9,9 +9,11 @@
 {% endmacro %}
 {% block chapters %}
   {% include 'info.html.j2' %}
+  {% if resources %}{% include 'monitoring.j2' %}{% endif %}
   {% if matrices %}
   <section class="sheet report" id="matrix" aria-labelledby="matrix-title">
     {{ heading('matrix','性能矩阵') }}
+    {% if run_status %}<p class="notice">执行状态　{{ {'passed':'通过','failed':'未通过','timeout':'超时','skipped':'未执行','cancelled':'已取消'}[run_status] }}</p>{% endif %}
     <p class="note">同图内颜色越深，数值越大。　— 未测　　* 部分轮次未成功　　1K = 1,024 token</p>
     {% for grid in matrices %}{% for columns in grid.columns|batch(6) %}{{ heatmap(grid,columns,statuses,titles) }}{% endfor %}{% endfor %}
   </section>

@@ -1,58 +1,50 @@
-# mozia-infer 目录职责与扩展指南
+# mozia-infer 架构与扩展
 
-命令入口是 `mozia_infer.cli:main`。一次 `run` 先读取配置并检查环境，然后按任务顺序执行部署验收和性能测试，最后校验报告并按配置归档。相对输出路径和引擎工作目录以配置文件所在目录为准。
+## 数据流
 
-## 按需求定位代码
+`CLI → Runner → 任务工作流 → raw/ → analyze → report.json → report → report.html`
 
-下表中的路径均相对于 `src/mozia_infer/`。
+批次先预检，再按注册表选择任务及阻断规则。实际执行和采集完成后再生成报告，避免渲染影响下一次测量。实时判定用于停止加压、选择复验档、验收阻断和失败退出，不依赖模板。离线统计不重新调用模型、压测引擎或 Prometheus。
 
-| 需求 | 文件 | 职责 |
-| --- | --- | --- |
-| 修改命令行 | `cli.py` | 解析参数、输出文本或 JSON、返回退出码 |
-| 修改验收报告 | `reports/` | 校验报告输入，按固定套件汇总用例状态，通过 Jinja2 渲染离线 HTML |
-| 新增通用配置 | `config/models.py`、`loader.py`、`validate.py` | 定义数据结构，读取与合并 YAML，校验字段及引擎参数 |
-| 新增测试类型或验收项 | `registry.py` | 注册性能策略、基础验收和可选验收，供配置和执行代码共同使用 |
-| 检查机器与服务 | `environment.py`、`hardware.py` | 检查命令、目录和目标服务，通过 nvidia-smi、rocm-smi 或 PyTorch 获取设备数量和逐卡显存 |
-| 修改服务请求 | `client.py` | 处理模型列表、对话和 SSE 流式响应，供预检、验收和压力恢复探测复用 |
-| 修改批次执行 | `runner.py` | 选择任务、组织执行顺序、阻断后续任务、记录中断、汇总与归档 |
-| 修改状态与错误分类 | `results.py` | 定义批次任务结果、验收报告、状态和错误类型 |
-| 调整输出与归档 | `artifacts.py` | 解析目录、脱敏日志、写入 JSON 或 YAML、生成文件清单和 ZIP |
-| 调整结果校验 | `validation.py` | 校验请求计数、阶段指标、吞吐、延迟、SLO、报告一致性和 ZIP 清单 |
+## 模块边界
 
-## 新增性能任务
+以下路径相对 `src/mozia_infer/`。
 
-`performance/common.py` 定义 `Strategy` 和公共负载生成函数。`performance/engine.py` 启动 inference-perf，控制超时，收集指标并写报告。五种策略各自管理专用参数、用例和判定规则。
-
-| 策略文件 | 主要规则 |
+| 模块 | 职责 |
 | --- | --- |
-| `matrix.py` | 组合输入长度、输出长度和并发数，限制用例数及上下文长度 |
-| `capacity.py` | 按速率或并发逐级测试，依据 SLO 达标比例确定容量 |
-| `stress.py` | 限制最大速率，失败时停止加压，按配置检查服务恢复 |
-| `soak.py` | 按时间窗口运行，计算吞吐和延迟相对首个窗口的变化 |
-| `replay.py` | 从轨迹文件生成回放负载，处理回放速度和请求间隔 |
+| `core/` | 配置与结果类型、执行契约、错误、基础校验和脱敏；不反向导入注册表 |
+| `config/` | YAML 解析、合并、环境变量替换，调用注册的参数校验 |
+| `registry.py` | 组装任务、依赖引擎、前置验收与阻断策略 |
+| `runner.py` | 批次生命周期、预检、顺序、取消、证据、交付与归档 |
+| `workloads/` | 负载计划、场景规则和按观测选择下一档的策略 |
+| `workflows/` | 协调执行器与实时分析；不渲染报告 |
+| `executors/` | `acceptance` 执行确定性验收，`inference_perf` 和 `evalscope` 调用独立进程 |
+| `collectors/` | 硬件探测与 Prometheus 时间序列采集 |
+| `analysis/` | 指标、分窗、分位数、精度基线、报告数据和证据校验；不导入执行器或 Jinja2 |
+| `reports/` | `renderer.py` 读取报告，`templates/`、`assets/`、`schemas/` 管理模板、资源、数据契约 |
+| `infrastructure/` | HTTP、子进程组、文件、归档与完整性验证 |
 
-1. 在 `performance/` 下实现 `Strategy` 子类。用 `options` 声明专用字段，在 `validate` 中校验。加载器会校验所有已注册类型，需要必填参数时先判断 `enabled`。
-2. 让 `build_plans` 逐个返回用例参数和引擎配置。用户直接配置 `inference_perf.load.stages` 时，引擎采用原生阶段配置。
-3. 按需要覆盖 `meets_threshold` 判定单个用例，或覆盖 `evaluate` 汇总任务。用 `failure(ErrorType.THRESHOLD, message)` 等明确指定错误类型。设置 `block_on_failure = True` 可以在任务失败后跳过后续任务。
-4. 在 `registry.py` 的 `PERFORMANCE_TESTS` 中把 YAML 任务名映射到策略实例。实例由所有批次共享，每次运行的数据应保存在局部变量或本次报告中。
+旧的 `performance/`、`acceptance/` 和若干单文件入口仅用于导入兼容。新增实现使用新路径。旧版矩阵的原始数据转换命令保留在 `reports/bundle.py`，新流程优先用 `analyze`。
 
-可运行示例见 `tests/integration/test_runner.py` 中的 `test_new_strategy_needs_only_a_registry_entry`。单用例结果位于任务目录，多用例按 `case-0001` 等目录隔离。查看 `case-result.json` 定位单次失败，查看 `performance-summary.json` 了解整个任务的判定。
+## 执行与重建
 
-## 新增部署验收项
+```sh
+mozia-infer environment config.yaml
+mozia-infer run config.yaml --no-report --format json
+mozia-infer analyze "$TASK/raw" -o "$TASK/report.json"
+mozia-infer report "$TASK/report.json" -o "$TASK/report.html"
+mozia-infer archive "$BATCH" --output delivery.zip
+mozia-infer verify delivery.zip
+```
 
-`accept` 和 `run` 共用 `acceptance/__init__.py` 中的执行逻辑。每项检查单独计时，结果写入 `acceptance-report`。
+`BATCH` 是批次目录，`TASK` 是其中单个任务目录。`raw/run.json` 使用 `mozia.raw/1`，记录窗口、参数、引擎结果定位和现场决策。验收读取 `checks.json`；精度读取 `evaluation.json`、`reviews/`、`reports/`；性能读取每个工况的 `settings.json`、原生汇总和逐请求文件。监控读取 `prometheus.json`。复算可复制整个 `raw/` 到另一台机器，不得仅复制清单。旧版没有清单的原生矩阵兼容 `inference-perf.json`；其他旧版任务需保留原报告。
 
-- `basic.py` 检查模型列表、普通对话和流式对话。
-- `tools.py` 检查工具调用和结构化输出。
-- `thinking.py`、`multimodal.py`、`context.py` 分别检查思考模式、多模态输入和上下文能力。
-- `reliability.py` 检查重复输出、并发隔离和异常后恢复。
+`--no-report` 不删除原始文件，不禁止第三方引擎写出自己的结果。默认生成报告时，`keep_raw: false` 会在成功交付后清除引擎逐请求等明细，不能保证再次完整复算。需要追溯时保持默认 `true`。原始资料仅限内部使用。
 
-在对应文件实现 `check(client, options, cwd)`。通过时可返回 `None` 或带有 `message` 的字典，验收失败时可抛出带说明的 `ValueError`。基础检查加入 `BASIC_CHECKS`，可选检查以 `Check(check, validate, options)` 加入 `OPTIONAL_CHECKS`。`validate` 接收选项和目标配置，`options` 声明专用字段名。将可选检查名称写入 YAML 的 `tests.accept.options.checks` 即可启用。集成示例见 `tests/integration/test_acceptance.py`。
+任务状态见 `run-summary.json` 或 YAML。报告单独失败会记录 `report` 错误并使批次非零退出，不将任务改判为模型失败。归档校验只证明文件完整，不代表业务达标。POSIX 下取消外部测试会终止整个进程组，等待后回收。
 
-## Python 导入与验证
+## 扩展和验证
 
-- 从 `mozia_infer.config` 导入配置对象和 `load_config`。从 `mozia_infer.runner` 导入 `run_test`、`run_tests` 和 `run_acceptance`。
-- 从 `mozia_infer.artifacts` 导入 `archive_results`，从 `mozia_infer.validation` 导入 `verify_archive`。
-- `executors/acceptance.py` 和 `executors/performance.py` 兼容原有导入路径。业务逻辑在 `acceptance/` 和 `performance/` 中维护。
+新增性能策略实现 `workloads/common.py` 的 `Strategy`，加入 `workloads/catalog.py`。新增验收项在 `executors/acceptance/` 编写检查并登记到 `checks.py`。新的引擎以 `core/contracts.py` 的 `Context` 接收输入，在注册表组装，不在 Runner 写专用分支。专用判据和报告字段由分析层实现。
 
-在项目根目录运行 `uv run python -m unittest discover -s tests -v`。`tests/unit` 检查参数及策略规则，`tests/integration` 验证服务和引擎调用，`tests/e2e` 通过 CLI 子进程检查命令、JSON 输出和退出码。`tests/fixtures` 提供模拟引擎。
+运行 `uv run --locked python -m unittest discover -s tests`。依赖方向由 `tests/unit/test_boundaries.py` 检查，离线重建、模板故障隔离和 POSIX 子进程取消见 `tests/integration/test_pipeline.py`。

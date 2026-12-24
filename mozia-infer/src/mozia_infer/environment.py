@@ -20,7 +20,8 @@ from .artifacts import result_directory
 from .client import Client
 from .config import ConfigError, MoziaConfig, load_config
 from .hardware import detect_hardware
-from .performance.engine import build_config, engine_command, plans
+from .workflows.performance import build_config, engine_command, plans
+from .registry import task_for
 
 
 @dataclass(frozen=True)
@@ -162,6 +163,8 @@ def _engine(config, path, names):
                 timeout=120,
                 capture_output=True,
             )
+            if probe.returncode == 42:
+                return _fail('inference-perf', 'expected inference-perf==0.7.1')
             if probe.returncode or not probe.stdout.strip():
                 return _fail(
                     "engine-config",
@@ -186,6 +189,8 @@ import sys, yaml, platform
 from importlib.metadata import version
 from inference_perf.config import read_config
 from pathlib import Path
+if version('inference-perf') != '0.7.1':
+    sys.exit(42)
 seen=set()
 for settings in yaml.safe_load(sys.stdin.buffer.read()):
     cfg=read_config(cli_overrides=settings)
@@ -206,7 +211,15 @@ def preflight(config, path, names, *, probe_target=True, timeout=5):
         *_resources(config, path.resolve().parent),
         _check_output(config, path),
     ]
-    perf = [n for n in names if n != "accept"]
+    engines = {name: task_for(config, name).engine for name in names}
+    if 'evalscope' in engines.values():
+        from .executors.evalscope import check_engine
+
+        try:
+            checks.append(_pass('evalscope', check_engine(config, path.resolve().parent)))
+        except (OSError, ValueError, subprocess.SubprocessError) as exc:
+            checks.append(_fail('evalscope', str(exc)))
+    perf = [name for name in names if engines[name] == 'inference_perf']
     if perf:
         checks.append(_engine(config, path, perf))
         tokenizer = config.target.tokenizer

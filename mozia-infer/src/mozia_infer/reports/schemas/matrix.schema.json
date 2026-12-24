@@ -21,6 +21,7 @@
         "driver": {"type":"string","minLength":1,"pattern":"\\S"},
         "runtime": {"type":"string","minLength":1,"pattern":"\\S"},
         "engine": {"type":"string","minLength":1,"pattern":"\\S"},
+        "adapter": {"type":"string","minLength":1,"pattern":"\\S"},
         "model": {"type":"string","minLength":1,"pattern":"\\S"},
         "parameters": {"type":"string","minLength":1,"pattern":"\\S"},
         "precision": {"type":"string","minLength":1,"pattern":"\\S"},

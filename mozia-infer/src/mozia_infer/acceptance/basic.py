@@ -1,27 +1,5 @@
-"""Default checks are always run in order so model discovery happens first."""
+"""Compatibility import for executors.acceptance.basic."""
+import sys
+from importlib import import_module
 
-import urllib.error
-
-from ..client import require
-
-
-def models(client, options, cwd):
-    client.models()
-
-
-def chat(client, options, cwd):
-    client.chat()
-
-
-def stream(client, options, cwd):
-    client.chat(stream=True)
-
-
-def expect_bad_request(client, **kwargs):
-    try:
-        client.chat(**kwargs)
-    except urllib.error.HTTPError as exc:
-        exc.close()
-        require(exc.code in (400, 413, 422), f"unexpected HTTP {exc.code}")
-        return
-    raise ValueError("server accepted an invalid request")
+sys.modules[__name__] = import_module("mozia_infer.executors.acceptance.basic")

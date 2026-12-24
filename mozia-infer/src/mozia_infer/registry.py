@@ -1,84 +1,38 @@
-"""Static registrations shared by config validation and execution."""
+from .core.contracts import Context, Task
+from .executors import acceptance
+from .workflows import accuracy, performance
+from .executors.acceptance.checks import (
+    BASIC_CHECKS, OPTIONAL_CHECKS, Check, acceptance_options, validate_acceptance,
+)
+from .executors.evalscope import Accuracy
+from .workloads.catalog import PERFORMANCE_TESTS
 
-from collections.abc import Callable
-from dataclasses import dataclass
-from pathlib import Path
-
-from .acceptance import basic, context, multimodal, reliability, thinking, tools
-from .client import Client
-from .config import ConfigError, TargetConfig
-from .config.validate import integer, keys
-from .performance.capacity import Capacity
-from .performance.common import Strategy
-from .performance.matrix import Matrix
-from .performance.replay import Replay
-from .performance.soak import Soak
-from .performance.stress import Stress
-
-PERFORMANCE_TESTS: dict[str, Strategy] = {
-    "matrix": Matrix(),
-    "capacity": Capacity(),
-    "stress": Stress(),
-    "soak": Soak(),
-    "replay": Replay(),
-}
+ACCURACY = Accuracy()
 
 
 def test_types() -> tuple[str, ...]:
-    return ("accept", *PERFORMANCE_TESTS)
+    return ("accept", *PERFORMANCE_TESTS, 'accuracy')
 
 
-@dataclass(frozen=True)
-class Check:
-    run: Callable[[Client, dict, Path], dict | None]
-    validate: Callable[[dict, TargetConfig], None] | None = None
-    options: tuple[str, ...] = ()
+def _accuracy(context: Context):
+    return accuracy.execute(context.config, context.directory, context.cwd)
 
 
-BASIC_CHECKS = {
-    "model-list": basic.models,
-    "chat-completion": basic.chat,
-    "chat-stream": basic.stream,
-}
-OPTIONAL_CHECKS = {
-    "tools": Check(tools.tools),
-    "structured": Check(tools.structured),
-    "multimodal": Check(
-        multimodal.check, multimodal.validate, ("media", "expected_text")
-    ),
-    "thinking": Check(thinking.check, thinking.validate, ("thinking_parameter",)),
-    "repetition": Check(reliability.repetition),
-    "context": Check(context.check, context.validate),
-    "isolation": Check(
-        reliability.isolation, reliability.validate_isolation, ("parallel",)
-    ),
-    "recovery": Check(reliability.recovery),
-}
+def _performance(context: Context):
+    return performance.execute(context.config, context.name, context.directory, context.cwd)
 
 
-def acceptance_options() -> set[str]:
-    allowed = {"checks", "max_tokens"}
-    for spec in OPTIONAL_CHECKS.values():
-        allowed.update(spec.options)
-    return allowed
+def task_for(config, name):
+    if name == 'accept':
+        return Task(acceptance.run, 'builtin', blocking=True, prerequisite=True)
+    if name == 'accuracy':
+        return Task(_accuracy, 'evalscope')
+    strategy = PERFORMANCE_TESTS[name]
+    return Task(_performance, 'inference_perf', strategy.blocks(config.tests[name]))
 
 
-def validate_acceptance(options, perf, target):
-    keys(options, acceptance_options(), "tests.accept.options")
-    if perf:
-        raise ConfigError(
-            "accept uses options.checks instead of inference_perf settings"
-        )
-    checks = options.get("checks", [])
-    if (
-        not isinstance(checks, list)
-        or any(not isinstance(x, str) or x not in OPTIONAL_CHECKS for x in checks)
-        or len(set(checks)) != len(checks)
-    ):
-        raise ConfigError("accept.checks requires distinct supported names")
-    integer(options.get("max_tokens", 256), "max_tokens", 1)
-    for name, spec in OPTIONAL_CHECKS.items():
-        if spec.validate and (
-            name in checks or set(spec.options).intersection(options)
-        ):
-            spec.validate(options, target)
+def select(config, names):
+    required = [name for name, test in config.tests.items() if test.enabled
+                and task_for(config, name).prerequisite
+                and (name in names or config.target.server_type != 'mock')]
+    return required + [name for name in names if name not in required]

@@ -13,11 +13,11 @@ uv run --locked mozia-infer report report.json -o report.html
 - 默认请求引擎输出 `computed_metrics`，不请求保存提示词、回复及流式正文。引擎时间由秒转毫秒。缺少明细时仅使用原生汇总中可用的指标；未取得的 Prefill、MTP 或硬件数据不推算。引擎原始监控文件仅归档，资源图使用标准化的 `resources` 数据。`keep_raw: false` 在报告生成后清理成功用例的逐请求和时序文件，此时应以 `report.json` 重建 HTML，不保证从残留原始文件恢复全部统计。
 - [标准化原始目录](../examples/reports/matrix/raw) 用 `benchmark.json` 记录元数据和轮次，用 `requests.jsonl`、`monitor.jsonl` 分别存逐请求数据与设备时序。每行以目标输入、输出、并发及从 1 开始的 `round` 关联到轮次，实际数据在 `data` 内。保留原始目录时注意访问权限，不要把它作为对外报告分享。
 - `mozia-infer report 旧版矩阵.json -o 新目录` 可一次导出以上标准化目录和两份报告。旧版 `-o 文件.html` 保持兼容。目录模式拒绝覆盖已有目录。
-- [统计 Schema](../src/mozia_infer/reports/matrix-report.schema.json) 为 `matrix-report-1.0.0`。`totals` 为工况与轮次统计，`points` 为每工况的速率、延迟分布、设备与引擎统计、MTP 及 Pareto 标记，`usage` 为跨工况的设备统计和覆盖范围。统计文件不含逐请求数据、逐 token 间隔或原始采样序列。
+- [统计 Schema](../src/mozia_infer/reports/schemas/matrix-report.schema.json) 为 `matrix-report-1.0.0`。`totals` 为工况与轮次统计，`points` 为每工况的速率、延迟分布、设备与引擎统计、MTP 及 Pareto 标记，`usage` 为跨工况的设备统计和覆盖范围。统计文件不含逐请求数据、逐 token 间隔或原始采样序列。
 
 ## 原始数据约定
 
-- [JSON Schema](../src/mozia_infer/reports/matrix.schema.json) 定义 `matrix-1.0.0`。`demo` 标识模拟数据。`info` 与部署验收共用基础信息，启动命令与环境变量在写入 JSON 前应先脱敏。
+- [JSON Schema](../src/mozia_infer/reports/schemas/matrix.schema.json) 定义 `matrix-1.0.0`。`demo` 标识模拟数据。`info` 与部署验收共用基础信息，启动命令与环境变量在写入 JSON 前应先脱敏。
 - `config` 固定一套来源、版本、数据集、缓存与预热策略，负载为固定并发闭环。不同工具或策略分文件记录。
 - `points` 由测试者指定。目标输入 token、目标输出 token、并发构成唯一工况，重复测试追加到 `rounds`。不同输出长度分组统计，不补测点。基础信息与测试结果始终展示，性能矩阵、性能曲线和资源利用率按可用数据生成。单路数据纳入并发为 1 的工况。
 - `requests` 为正式请求数，未执行时填计划数。`ok` 要求所有请求成功，`partial` 至少一个成功但未全部成功，两者在 `successful` 中逐条记录成功请求。`partial`、`oom`、`timeout`、`request_error`、`not_run` 在结果表中标注状态，不参与基线统计。

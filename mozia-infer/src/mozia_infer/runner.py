@@ -3,28 +3,35 @@
 import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
-from time import monotonic
+from time import monotonic, time
 from uuid import uuid4
 
-from . import acceptance
-from .artifacts import archive_results, result_directory, write_json, write_report
+from .analysis.runtime import capture, analyze
+from .collectors import prometheus as monitoring
 from .config import ConfigError, MoziaConfig, load_config, redact
+from .core.contracts import Context
+from .core.results import AcceptanceReport, ErrorType, Status, TestRunResult, failure
 from .environment import preflight
-from .performance import engine as performance
-from .registry import PERFORMANCE_TESTS
-from .results import AcceptanceReport, ErrorType, Status, TestRunResult, failure
-from .validation import report_issues, verify_archive
+from .executors import acceptance
+from .workflows import performance
+from .infrastructure.archive import archive_results, verify_archive
+from .infrastructure.artifacts import result_directory, write_json, write_report, remove_details
+from .infrastructure.process import Terminated
+from .registry import select, task_for
+from .validation import report_issues
 
 
-def _accept(
-    config: MoziaConfig, directory: Path, cwd: Path, timeout: float | None = None
-) -> AcceptanceReport:
-    timeout = timeout or min(config.execution.timeout_seconds, 30)
-    report = acceptance.execute(
-        config.target, timeout, config.tests["accept"].options, cwd
-    )
-    write_report(directory, "acceptance-report", report.to_dict(), config.output.format)
-    return report
+def _publish(directory, keep_raw):
+    from .reports.renderer import write_html
+
+    source = directory / 'report.json'
+    raw = directory / 'raw'
+    write_json(source, analyze(raw))
+    write_html(source, directory / 'report.html')
+    if not keep_raw:
+        for folder in raw.iterdir():
+            if folder.is_dir():
+                remove_details(folder)
 
 
 def run_acceptance(
@@ -37,7 +44,18 @@ def run_acceptance(
     if "{timestamp}" not in config.output.directory:
         directory = directory / stamp
     directory.mkdir(parents=True, exist_ok=False)
-    return _accept(config, directory, path.resolve().parent, timeout)
+
+    started = time()
+    report = acceptance.capture(config, directory, path.resolve().parent, timeout)
+    finished = time()
+    resources = monitoring.collect(config.monitoring, directory, started, finished)
+    incomplete = config.monitoring.get('required') and any(not row['complete'] for row in resources.values())
+    details = {'status': 'passed' if report.passed and not incomplete else 'failed'}
+    capture(Context(config, 'accept', directory, path.resolve().parent), details, started, finished, resources)
+    _publish(directory, True)
+    if incomplete:
+        raise ValueError('incomplete Prometheus samples')
+    return report
 
 
 def _timestamp() -> str:
@@ -49,23 +67,29 @@ def _run_one(
 ) -> TestRunResult:
     directory.mkdir(parents=True, exist_ok=False)
     started = monotonic()
+    start_time = time()
+    context = Context(config, name, directory, cwd)
     try:
-        if name == "accept":
-            report = _accept(config, directory, cwd)
-            details = (
-                {"status": Status.PASSED.value}
-                if report.passed
-                else failure(
-                    ErrorType.ACCEPTANCE,
-                    "deployment checks failed (see acceptance-report)",
-                )
-            )
-        else:
-            details = performance.execute(config, name, directory, cwd)
+        details = task_for(config, name).execute(context)
     except ConfigError as exc:
         details = failure(ErrorType.CONFIG, str(exc))
     except (OSError, ValueError, TypeError, KeyError, OverflowError) as exc:
         details = failure(ErrorType.EXECUTION, str(exc))
+
+    try:
+        end_time = time()
+        resources = monitoring.collect(config.monitoring, directory, start_time, end_time)
+        if config.monitoring.get('required') and any(not row['complete'] for row in resources.values()):
+            if details['status'] == Status.PASSED:
+                details.update(failure(ErrorType.VALIDATION, 'incomplete Prometheus samples'))
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        resources = {}
+        if config.monitoring.get('required') and details['status'] == Status.PASSED:
+            details.update(failure(ErrorType.VALIDATION, f'monitoring failed: {exc}'))
+    try:
+        capture(context, details, start_time, end_time, resources)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, IndexError) as exc:
+        details.update(failure(ErrorType.VALIDATION, f'raw evidence failed: {exc}'))
     result = TestRunResult(
         name,
         output_directory=str(directory),
@@ -81,6 +105,7 @@ def run_tests(
     selected: list[str] | None = None,
     *,
     timestamp: str | None = None,
+    render: bool = True,
 ) -> list[TestRunResult]:
     path = Path(config_path).resolve()
     config = load_config(path)
@@ -92,10 +117,7 @@ def run_tests(
             raise ConfigError(f"unknown test type {name!r}")
         if not config.tests[name].enabled:
             raise ConfigError(f"test type {name!r} is disabled")
-    if "accept" in names or (
-        config.tests["accept"].enabled and config.target.server_type != "mock"
-    ):
-        names = ["accept", *[n for n in names if n != "accept"]]
+    names = select(config, names)
     stamp = timestamp or _timestamp()
     root = result_directory(path, config.output.directory, stamp)
     run_id = f"{stamp}-{uuid4().hex[:8]}"
@@ -113,6 +135,7 @@ def run_tests(
     write_report(root, "config", snapshot, fmt)
     results = []
     blocked = None
+    terminated = False
     try:
         env = preflight(config, path, names, probe_target=config.execution.probe_target)
         write_report(root, "environment", env.to_dict(), fmt)
@@ -144,19 +167,17 @@ def run_tests(
                 continue
             result = _run_one(config, name, root / name, path.parent)
             results.append(result)
-            if result.status != Status.PASSED:
-                if name == "accept":
-                    blocked = ErrorType.ACCEPTANCE.value
-                elif PERFORMANCE_TESTS[name].block_on_failure:
-                    blocked = name
-    except KeyboardInterrupt:
+            if result.status != Status.PASSED and task_for(config, name).blocking:
+                blocked = result.category if task_for(config, name).prerequisite else name
+    except KeyboardInterrupt as exc:
+        terminated = isinstance(exc, Terminated)
         results.append(
             TestRunResult(
                 "run",
                 Status.CANCELLED.value,
                 str(root),
                 0,
-                error="interrupted",
+                error="terminated" if terminated else "interrupted",
                 category=ErrorType.CANCELLED.value,
             )
         )
@@ -183,6 +204,16 @@ def run_tests(
                 category=ErrorType.VALIDATION.value,
             )
         )
+    if render and not any(item.status == Status.CANCELLED for item in results):
+        for item in tuple(results):
+            directory = Path(item.output_directory)
+            if directory == root or not (directory / 'raw' / 'run.json').is_file():
+                continue
+            try:
+                _publish(directory, config.output.keep_raw or item.status != Status.PASSED)
+            except (OSError, ValueError, KeyError, TypeError, AttributeError, IndexError) as exc:
+                results.append(TestRunResult('report', Status.FAILED.value, str(directory), 0,
+                                             error=str(exc), category=ErrorType.REPORT.value))
     write_report(
         root, "validation-report", {"valid": not issues, "issues": issues}, fmt
     )

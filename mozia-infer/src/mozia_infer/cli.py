@@ -11,9 +11,15 @@ from .environment import run_environment_check
 from .results import Status
 from .runner import run_acceptance, run_tests
 from .validation import verify_archive
+from .infrastructure.process import termination_handler, Terminated
 
 
 def main(argv=None) -> int:
+    with termination_handler():
+        return _main(argv)
+
+
+def _main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="mozia-infer")
     commands = parser.add_subparsers(dest="command", required=True)
     config = commands.add_parser("config", help="manage test configuration")
@@ -36,6 +42,10 @@ def main(argv=None) -> int:
         help="skip the model service connectivity probe",
     )
     run = commands.add_parser("run", help="execute configured inference tests")
+    run.add_argument('--no-report', action='store_true', help='保留原始证据，跳过统计报告和 HTML')
+    analyze = commands.add_parser('analyze', help='从任务 raw 目录离线重算统计报告')
+    analyze.add_argument('data', type=Path)
+    analyze.add_argument('-o', '--output', type=Path, required=True)
     run.add_argument("--format", choices=("text", "json"), default="text")
     run.add_argument("path", nargs="?", default="mozia-infer.yaml")
     run.add_argument(
@@ -44,7 +54,7 @@ def main(argv=None) -> int:
     accept = commands.add_parser("accept", help="验收模型部署能力")
     accept.add_argument("path", nargs="?", default="mozia-infer.yaml")
     accept.add_argument("--format", choices=("text", "json"), default="text")
-    report_parser = commands.add_parser("report", help="汇总矩阵原始数据或从报告 JSON 生成离线 HTML")
+    report_parser = commands.add_parser("report", help="汇总矩阵原始数据或从各套件 report.json 生成离线 HTML")
     report_parser.add_argument("data", type=Path)
     report_parser.add_argument("-o", "--output", type=Path, required=True, help="新矩阵产物目录、统计 .json 或离线 .html")
     archive = commands.add_parser("archive", help="archive and checksum test results")
@@ -54,6 +64,17 @@ def main(argv=None) -> int:
     verify.add_argument("archive_path")
     args = parser.parse_args(argv)
     try:
+        if args.command == 'analyze':
+            from .analysis.bundle import compute
+            from .infrastructure.artifacts import write_json
+
+            if args.output.suffix.lower() != '.json' or args.output.resolve() == args.data.resolve():
+                raise ValueError('select a separate .json output')
+            if args.data.is_dir() and args.output.resolve().is_relative_to(args.data.resolve()):
+                raise ValueError('output must be outside raw evidence')
+            write_json(args.output, compute(args.data))
+            print(f'created {args.output}')
+            return 0
         if args.command == "report":
             from .reports.bundle import generate
 
@@ -87,7 +108,7 @@ def main(argv=None) -> int:
                 print("environment check: " + ("FAILED" if report.failed else "OK"))
             return 1 if report.failed else 0
         if args.command == "run":
-            results = run_tests(args.path, args.tests or None)
+            results = run_tests(args.path, args.tests or None, render=not args.no_report)
             if args.format == "json":
                 print(
                     json.dumps(
@@ -101,7 +122,7 @@ def main(argv=None) -> int:
                 if result.error:
                     print(f"{result.test_type}: {result.error}", file=sys.stderr)
             if any(row.status == Status.CANCELLED for row in results):
-                return 130
+                return 143 if any(row.error == 'terminated' for row in results) else 130
             return 0 if all(result.status == Status.PASSED for result in results) else 1
         if args.command == "accept":
             report = run_acceptance(args.path)
@@ -135,6 +156,9 @@ def main(argv=None) -> int:
                 print(f"[FAIL] {error}", file=sys.stderr)
             return 1
         return 0
+    except Terminated:
+        print('terminated', file=sys.stderr)
+        return 143
     except KeyboardInterrupt:
         print("interrupted", file=sys.stderr)
         return 130
