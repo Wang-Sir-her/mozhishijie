@@ -1,0 +1,96 @@
+    .index-page .index-list a { min-height: 9cqw; font-size: clamp(12px, 3cqw, 22px) }
+    .analysis-block { border-top:1px solid var(--rule); padding-top:9px; break-inside:avoid }
+    .analysis-block h3 { display:flex; flex-wrap:wrap; gap:4px; align-items:center; justify-content:space-between; margin:0 0 6px; color:var(--ink) }
+    .analysis-block small { font-size:12px; font-weight:400; color:var(--soft); overflow-wrap:anywhere }
+    .analysis-block .trend { margin:0; padding:0; border:0 }
+    .analysis-block .trend svg { display:block; height:171px }
+    .analysis-block .trend figcaption { margin:0 }
+    .actual { color:#14568e }
+    .ideal { color:#00746a }
+    .telemetry, .percentiles { display:grid; grid-auto-columns:minmax(0,1fr); grid-auto-flow:column; gap:18px; font-variant-numeric:tabular-nums }
+    .telemetry figure, .percentiles figure { margin:0 }
+    .telemetry figure { color:#14568e }
+    .telemetry figure:nth-child(2) { color:#00796e }
+    .telemetry figure:nth-child(3) { color:#b65721 }
+    .telemetry figcaption { color:inherit; font-size:13px; font-weight:600 }
+    .telemetry svg { width:100%; max-height:195px; display:block; fill:#496175; font:15px Arial,sans-serif; text-anchor:middle }
+    .telemetry figure:nth-last-child(3) svg, .telemetry figure:nth-last-child(3) ~ figure svg { font-size:17px }
+    .percentile-row { display:grid; grid-template-columns:1.7fr .67fr repeat(3,1fr); gap:4px; line-height:26px; font-size:11px; text-align:right; border-bottom:1px solid var(--rule) }
+    .percentile-row span:first-child { text-align:left }
+    .legend-row { background:var(--wash); color:var(--blue); font-weight:600 }
+    .percentile-bar { position:relative; isolation:isolate }
+    .percentile-bar:before { content:''; position:absolute; inset:4px auto 4px 0; width:var(--span); background:#c6ede8; z-index:-1 }
+    .low-sample { color:#566a7e }
+    .report .results thead th { padding-inline:2px; font-size:11px }
+    @media screen and (max-width:720px) {
+      .telemetry, .percentiles { grid-auto-flow:row }
+    }
+    .index-page .index-list small { font-size: 4cqw }
+    .report .grid-data { font-variant-numeric: tabular-nums }
+    .report caption { text-align: left; color: #103657; font-size: 15px; font-weight: 600; padding: 5px 0 11px }
+    .report caption small { float:right; font-size: 11px; font-weight: 400; color: var(--soft) }
+    .report .grid-data :is(th, td) { padding: 8px 5px; text-align: right; font-size: 12px }
+    .report .grid-data tr > :first-child { width: 122px; text-align: left }
+    .report .grid-data tr > :last-child:not([colspan]) { width: auto }
+    .report .grid-data thead th { background: #edf5f9; color: #134869; font-weight: 550 }
+    .report .grid-data tbody th { font-weight: 500 }
+    .report .grid-data tr:target { background: #e2f4f5 }
+    .report .failed { color: #a54524; background: #fff4ee }
+    .report .absent { color: #8194aa; background: #f6f8fa }
+    .report .heat :is(th,td), .report .heat tr > :last-child:not([colspan]) { text-align:center; width:auto; padding: 7px 5px; border: 2px solid white; font-weight: 550 }
+    .report .heat tr > :first-child { width: 94px; text-align: left; background: #f3f7fa }
+    .heat .shade-0 { background:#e1f6f1; color:#164c5e }
+    .heat .shade-1 { background:#abe5df; color:#12425a }
+    .heat .shade-2 { background:#66c5ca; color:#092e43 }
+    .heat .shade-3 { background:#227f9a; color:white }
+    .heat .shade-4 { background:#165b87; color:white }
+    .heat .shade-5 { background:#0b365b; color:white }
+    .panel .axis, .legend { display:flex; align-items:center; gap:18px; flex-wrap:wrap; color:var(--soft); font-size:13px }
+    .axis h3 { margin:0 auto 0 0; color:var(--ink); font-size:20px }
+    .legend { margin:13px 0 20px; font-weight:600 }
+    .trend { border-top:1px solid var(--rule); padding-top:10px; margin:0 0 15px }
+    .trend:last-child { margin-bottom:0 }
+    .trend figcaption b { color:var(--ink) }
+    .report .grid-data.results tbody :is(th,td) { padding:3px 4px }
+    .report .grid-data.results thead th { padding-block:6px }
+    .report .rates tbody td:is(:nth-child(2),:nth-child(3)) { background:#eff8fa; color:#104f70; font-weight:600 }
+    .sheet.report:is(#summary,[data-continues="summary"]) { gap:12px }
+    #summary .numbers { padding-block:8px }
+    .report .results caption { padding:2px 0 7px }
+    .trend figcaption { font-size:12px; margin:0 0 5px }
+    .trend b { font-size:14px }
+    .trend svg { display:block; width:100%; fill:#50647b; font:12px Arial, sans-serif }
+    .trend .rule { stroke:#dae3ec; stroke-width:1 }
+    .report .numbers dd { font-size:25px }
+    .report .grid-data .focus { font-weight:600; color:var(--blue); background:#eef9f9 }
+    .resource-scope, .resource-block { font-size:13px; color:#123651; font-variant-numeric:tabular-nums; overflow-wrap:anywhere }
+    .resource-scope, .resource-block h3 { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px }
+    .resource-scope { padding:12px 16px; background:#eef6f9 }
+    .sheet.report:is(#resources,[data-continues="resources"]) { gap:12px }
+    .resource-block { border-top:1px solid var(--rule); padding-top:9px }
+    .resource-block small { font-weight:400; color:#526c82; font-size:12px }
+    .resource-pair { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px 30px }
+    .gpu-trend { color:#165f8f; margin:0 }
+    .gpu-trend + .gpu-trend { color:#007e73 }
+    .gpu-trend figcaption { font-size:13px; color:inherit; font-weight:600 }
+    .gpu-trend svg { display:block; width:100%; fill:#526c82; text-anchor:middle; font:12px Arial,sans-serif }
+    .device-meter { display:grid; grid-template-columns:122px 1fr 144px; align-items:center; gap:14px }
+    .coverage { float:right; color:var(--soft); font-size:12px }
+    .device-meter + .device-meter { margin-top:9px }
+    .device-meter strong { text-align:right; font-size:14px }
+    .capacity-track { position:relative; height:10px; background:#eaf0f5 }
+    .capacity-track i { display:block; height:100%; background:#176795 }
+    .capacity-track b { position:absolute; height:18px; width:2px; top:-4px; background:#082641 }
+    .capacity-item strong { font-size:19px; display:inline-block; margin:4px 0 }
+    .capacity-item .capacity-track { height:7px; margin-bottom:3px }
+    .capacity-item .capacity-track i { background:#008579 }
+    .capacity-item small { display:block; text-align:right }
+    .report .grid-data .latency-band { width:100px }
+    @media screen and (max-width:620px) {
+      .resource-pair { grid-template-columns:1fr }
+      .device-meter { grid-template-columns:50px 1fr 102px; gap:7px }
+      .trend { overflow-x:auto }
+      .trend svg { min-width:480px }
+      .report .numbers dd { font-size:17px }
+      .index-page .index-list a { font-size:3.5cqw }
+    }

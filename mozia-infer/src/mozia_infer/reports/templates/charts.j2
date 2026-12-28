@@ -1,0 +1,84 @@
+{% macro number(value) -%}
+  {%- if value is none or value is undefined -%}—
+  {%- elif value != 0 and value|abs < 0.01 -%}{{ '%.3g'|format(value) }}
+  {%- else -%}{{ ('%.2f'|format(value)).rstrip('0').rstrip('.') }}
+  {%- endif -%}
+{%- endmacro %}
+
+{% macro length(value) -%}
+  {{- (value // 1024) ~ 'K' if value and value % 1024 == 0 else value -}}
+{%- endmacro %}
+
+{% macro coordinates(coords) -%}
+  {{ length(coords[0]) }} / {{ length(coords[1]) }} / {{ coords[2] }}
+{%- endmacro %}
+
+{% set palette = ['#14568e','#008573','#ce6323','#7352a2','#9a3655'] %}
+{% macro panel(group) %}
+  <div class="panel">
+    <div class="axis"><h3>{{ '并发扩展性' if group.axis == 2 else '上下文扩展性' }}</h3>输出 {{ length(group.output) }} token　·　横轴：{{ '并发' if group.axis == 2 else '输入长度（token）' }}</div>
+    <div class="legend">{% for key in group.constants %}<span style="color:{{ palette[loop.index0] }}">● {{ ('输入 ' ~ length(key)) if group.axis == 2 else ('并发 ' ~ key) }}</span>{% endfor %}</div>
+    {% for chart in group.charts %}{{ curve(group, chart) }}{% endfor %}
+  </div>
+{% endmacro %}
+{% macro curve(group, chart) %}
+  <figure class="trend">
+    <figcaption><b>{{ chart.title }}</b>　{{ chart.unit }}</figcaption>
+    <svg viewBox="0 0 660 192" role="img" aria-label="{{ chart.title }} · {{ '并发' if group.axis == 2 else '输入长度' }}">
+      {% for tick in range(3) %}
+      <path d="M70 {{ 156-68*tick }}h548" class="rule"/>
+      <text x="60" y="{{ 160-68*tick }}" text-anchor="end">{{ number(chart.ceiling*tick/2) }}</text>
+      {% endfor %}
+      {% set step = 548 / (group.labels|length-1) %}
+      {% for label in group.labels %}
+        {% if loop.last or loop.index0 % ((group.labels|length / 5)|round(0,'ceil')|int) == 0 and (loop.revindex0*step >= 38 or loop.first) %}
+        <text x="{{ 70 + loop.index0*step }}" y="179" text-anchor="middle">{{ length(label) if group.axis == 0 else label }}</text>
+        {% endif %}
+      {% endfor %}
+      {% for key, values in chart.lines.items() %}
+        {% set line = palette[loop.index0] %}
+        <path fill="none" stroke="{{ line }}" stroke-width="2.2" stroke-dasharray="{{ ['none','7 3','3 3','10 3 2 3','2 4'][loop.index0] }}"
+          d="{% for value in values %}{% if value is not none %}{{ 'M' if loop.first or values[loop.index0-1] is none else 'L' }}{{ 70+loop.index0*step }} {{ 156-136*value/chart.ceiling }} {% endif %}{% endfor %}"/>
+        {% for value in values %}{% if value is not none %}
+        <circle cx="{{ 70+loop.index0*step }}" cy="{{ 156-136*value/chart.ceiling }}" r="4" fill="white" stroke="{{ line }}" stroke-width="2"><title>{% if key is string %}{{ key }} · {% endif %}输入 {{ length(group.inputs if key is string else key if group.axis == 2 else group.labels[loop.index0]) }} · 并发 {{ group.labels[loop.index0] if group.axis == 2 else key }}：{{ number(value) }} {{ chart.unit }}</title></circle>
+        {% endif %}{% endfor %}
+      {% endfor %}
+    </svg>
+  </figure>
+{% endmacro %}
+
+{% macro heatmap(grid, columns, statuses, titles) %}
+  <div class="table-wrap flow">
+    <table class="heat">
+      <caption>{{ titles[grid.metric] }}<small>输出 {{ length(grid.output) }} · {{ 'ms' if grid.metric == 'TTFT' else 'token/s/user' if grid.metric == 'decode' else 'token/s' }}</small></caption>
+      <thead><tr><th>输入 / 并发</th>{% for column in columns %}<th>{{ column }}</th>{% endfor %}</tr></thead>
+      <tbody>
+      {% for size in grid.inputs %}
+        <tr><th>{{ length(size) }}</th>
+        {% for column in columns %}
+          {% set point = grid.cells.get((size, column)) %}
+          {% if not point %}<td class="absent">—</td>
+          {% elif not point.metrics %}<td class="failed">{% for status in point.errors %}{{ statuses[status] }}{{ ' / ' if not loop.last }}{% endfor %}</td>
+          {% elif grid.metric not in point.metrics %}<td>未采集</td>
+          {% else %}
+            {% set value = point.metrics[grid.metric] %}
+            {% set fraction = (value-grid.low)/(grid.high-grid.low) if grid.high > grid.low else 0.5 %}
+            {% set level = (fraction * 5)|round|int %}
+            <td class="shade-{{ level }}">{{ number(value) }}{% if point.errors %} *{% endif %}</td>
+          {% endif %}
+        {% endfor %}</tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% endmacro %}
+
+{% macro quantiles(stats) -%}
+  {% set scale = 100 / (stats.p99 or 1) %}
+  <svg viewBox="0 0 106 16" role="img" aria-label="P50 / P95 / P99">
+    <path d="M3 8H103" stroke="#dce7ef" stroke-width="2"/>
+    <path d="M3 8H{{ 3+scale*stats.p95 }}" stroke="#80d2cc" stroke-width="6"/>
+    <circle cx="{{ 3+scale*stats.p50 }}" cy="8" r="3" fill="#125185"/>
+    <path d="M{{ 3+scale*stats.p99 }} 2v12" stroke="#176687" stroke-width="1.5"/>
+  </svg>
+{%- endmacro %}

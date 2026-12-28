@@ -1,0 +1,175 @@
+{% extends 'layout.html.j2' %}
+{% set subject = '容量与压力测试' %}
+{% set covers = [('capacity',subject,'Capacity & Stress')] %}
+{% set states = {'pass':'通过','fail':'未通过','observed':'仅记录','not_run':'未执行','missing':'数据不足'} %}
+{% set colors = ['#13548b','#008776','#ad501a','#715897'] %}
+{% block styles %}
+  .sheet.report:not(#info):not([data-continues]) { gap: 15px }
+  .sheet.report:is(#capacity,#overload):not([data-continues]) { gap: 10px }
+  .cap-kpi { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); background:#edf6fa; border-top:2px solid #16768d }
+  .cap-kpi div { padding:12px }
+  .cap-kpi dt, .cap-kpi small { font-size:11px; color:#3d5d74; display:block }
+  .cap-kpi dd { color:var(--ink); font-size:25px; font-weight:600; line-height:1.4 }
+  .cap-kpi div:first-child dd { color:var(--teal) }
+  .cap-table caption, .cap-plot b { text-align:left; color:var(--ink); font-weight:600; font-size:15px; padding-bottom:8px }
+  .report .cap-table tr > :last-child:not([colspan]) { width:auto }
+  .report .cap-table tr > :not(:first-child) { text-align:right }
+  .report .cap-table :is(td,th) { padding:8px 6px }
+  .cap-table.wide tr > :first-child { width:34% }
+  .cap-table .marked { background:#e3f6f4 }
+  .observed, .missing { --tone:var(--soft) }
+  .cap-plot figcaption { display:flex; align-items:baseline; flex-wrap:wrap; gap:10px }
+  .cap-plot b { margin-right:auto; padding:0 }
+  .cap-plot svg { width:100% }
+  .cap-plot text { font:11px var(--mono); fill:#47617b }
+  .cap-plot .label { font-size:11px; font-weight:600 }
+  .cap-bar { display:block; height:8px; background:#128880; margin-left:auto }
+  .cap-plot .band { fill:#e4f6f5 }
+  .cap-plot .stress { fill:#fcf1e9 }
+  .cap-plot .guide { stroke:#d3e2eb; stroke-width:1 }
+  .cap-plot .limit { stroke:#a74721; stroke-dasharray:5 4 }
+  .cap-plot .trace { stroke-width:2.2; fill:none; stroke-linejoin:round }
+  .cap-plot .point { stroke:white; stroke-width:1.2 }
+  .cap-plot .marker { stroke:#058475; stroke-dasharray:3 3 }
+  .cap-plot .marker-label { fill:#026c68; font-weight:600 }
+  #appendix .cap-table :is(td,th) { padding:7px 4px }
+  @media screen and (max-width:620px) { .cap-plot { overflow-x:auto } .cap-plot svg { min-width:540px } }
+{% endblock %}
+{% macro value(amount) -%}{{ amount if amount is not none and amount is defined else '未采集' }}{%- endmacro %}
+{% macro state(code) %}<span class="state {{ code }}">{{ states[code] }}</span>{% endmacro %}
+{% macro heading(title) %}<div class="heading"><h2>{{ title }}</h2></div>{% endmacro %}
+{% macro cards(items) %}<dl class="cap-kpi">{% for name,unit,amount in items %}<div><dt>{{ name }}</dt><dd>{{ value(amount) }}</dd><small>{{ unit }}</small></div>{% endfor %}</dl>{% endmacro %}
+{% macro table(title,columns,style='') %}
+  <div class="table-wrap flow"><table class="cap-table {{ style }}"><caption>{{ title }}</caption>
+  <thead><tr>{% for name in columns %}<th scope="col">{{ name }}</th>{% endfor %}</tr></thead><tbody>{{ caller() }}</tbody></table></div>
+{% endmacro %}
+{% macro plot(title,rows,series,ceiling,time=false,limit=none,floor=0,stack=false) %}
+  {% set axis = 'start_s' if time else 'actual_rps' %}
+  {% set left = rows[0][axis] %}{% set right = rows[-1][axis] + (config.window_s if time else 0) %}
+  {% set scale = 580 / ((right-left) or 1) %}
+  {% set bounds=namespace(low=floor,high=ceiling) %}
+  {% for key,label in series %}
+    {% set numbers=rows|map(attribute=key)|select('number')|list %}
+    {% if numbers %}{% set bounds.low=[bounds.low,numbers|min]|min %}{% set bounds.high=[bounds.high,numbers|max]|max %}{% endif %}
+  {% endfor %}
+  {% if stack %}{% for row in rows %}{% set bounds.high=[bounds.high,row.http_429+row.http_5xx+row.timeouts+row.disconnected]|max %}{% endfor %}{% endif %}
+  {% set floor=[bounds.low,limit]|min if limit is not none else bounds.low %}
+  {% set ceiling=[bounds.high,limit]|max if limit is not none else bounds.high %}
+  {% set span=84 if not time else 102 %}
+  {% set height = span / (ceiling-floor) %}
+  <figure class="cap-plot">
+    <figcaption><b>{{ title }}</b>{% for key,label in series %}<span style="color:{{ colors[loop.index0] }}">● {{ label }}</span>{% endfor %}{% if limit is not none %}<span class="fail">┄ {{ limit }}</span>{% endif %}</figcaption>
+    <svg viewBox="0 {{ 102-span }} 660 {{ span+51 }}" role="img" aria-label="{{ title }}">
+      {% if time %}
+        <rect class="stress" x="{{ 56+(-config.overload_s-left)*scale }}" y="17" width="{{ config.overload_s*scale }}" height="102"/>
+        <path class="marker" d="M{{ 56-left*scale }} 14v108"/>
+      {% elif capacity_rps is not none %}
+        {% set marker=56+(capacity_rps-left)*scale %}
+        <rect class="band" x="{{ marker-13 }}" y="{{ 119-span }}" width="26" height="{{ span }}"/>
+        <path class="marker" d="M{{ marker }} 119v-{{ span }}"/>
+        <text class="marker-label" x="{{ marker }}" y="{{ 113-span }}" text-anchor="middle">{{ capacity_rps }} RPS</text>
+      {% endif %}
+      {% for tick in range(3) %}<path class="guide" d="M56 {{ 119-span+span*tick/2 }}h580"/><text x="47" y="{{ 123-span+span*tick/2 }}" text-anchor="end">{{ '%g'|format(ceiling-tick*(ceiling-floor)/2) }}</text>{% endfor %}
+      {% if limit is not none %}<path class="limit" d="M56 {{ 119-(limit-floor)*height }}h580"/>{% endif %}
+      {% for row in rows %}{% set position=56+(row[axis]-left)*scale %}
+        {% if loop.first or loop.last or rows|length<=12 or loop.index0 % ((rows|length / 10)|round(0,'ceil')|int)==0 %}<text x="{{ position }}" y="140" text-anchor="middle">{{ row[axis] }}</text>{% endif %}
+        {% if stack %}{% set bars=namespace(top=119) %}
+          {% for key,label in series %}{% if row.get(key) is not none %}{% set size=row[key]*height %}{% set bars.top=bars.top-size %}
+          <rect x="{{ position+config.window_s*scale*0.22 }}" y="{{ bars.top }}" width="{{ config.window_s*scale*0.56 }}" height="{{ size }}" fill="{{ colors[loop.index0] }}"><title>{{ label }} · {{ row[key] }}</title></rect>{% endif %}{% endfor %}
+        {% endif %}
+      {% endfor %}
+      {% if time %}<text x="636" y="140" text-anchor="middle">{{ right }}</text>{% endif %}
+      {% if not stack %}{% for key,label in series %}
+        {% set color=colors[loop.index0] %}{% set points=rows|map(attribute=key,default=none)|list %}
+        <path class="trace" stroke="{{ color }}" d="{% for row in rows %}{% set amount=points[loop.index0] %}{% if amount is not none and amount is defined %}{{ 'M' if loop.first or points[loop.index0-1] is none or points[loop.index0-1] is undefined else 'L' }}{{ 56+(row[axis]-left+(config.window_s/2 if time else 0))*scale }} {{ 119-(amount-floor)*height }} {% endif %}{% endfor %}"/>
+        {% for row in rows %}{% set amount=points[loop.index0] %}{% if amount is not none and amount is defined %}<circle class="point" cx="{{ 56+(row[axis]-left+(config.window_s/2 if time else 0))*scale }}" cy="{{ 119-(amount-floor)*height }}" r="3.7" fill="{{ color }}"><title>{{ row[axis] }} {{ 's' if time else 'RPS' }} · {{ label }} {{ amount }}</title></circle>{% endif %}{% endfor %}
+      {% endfor %}{% endif %}
+    </svg>
+  </figure>
+{% endmacro %}
+{% block chapters %}
+  {% include 'info.html.j2' %}
+  <section class="sheet report" id="plan">
+    {{ heading('测试方案') }}
+    {{ cards([('扫描档位','档',scan|length),('每档发压时长','s',config.stage_s),('稳态复验时长','s',config.steady_s),('统计窗口','s',config.window_s)]) }}
+    {% call table('请求负载',['数据集','随机种子','到达模式','Sweep 方式']) %}
+    <tr><th>{{ config.dataset }}</th><td>{{ config.seed }}</td><td>{{ {'constant':'固定速率','poisson':'泊松到达'}.get(config.load,config.load) }}</td><td>{{ {'linear':'线性','geometric':'几何'}.get(config.sweep,config.sweep) }}</td></tr>{% endcall %}
+    {% call table('请求长度分布',['输入 / token','目标输出 / token','请求占比 / %','分布']) %}
+    {% for item in config.mix %}<tr><th>{{ item.input_tokens }}</th><td>{{ item.output_tokens }}</td><td>{{ item.share_pct }}</td><td><span class="cap-bar" style="width:{{ item.share_pct }}%"></span></td></tr>{% endfor %}{% endcall %}
+    {% call table('服务质量目标',['单请求 TTFT / ms','单请求 TPOT / ms/token','成功率 / %','SLO 达标率 / %']) %}
+    <tr><th>≤ {{ config.ttft_ms }}</th><td>≤ {{ config.tpot_ms }}</td><td>≥ {{ config.success_pct }}</td><td>≥ {{ config.attainment_pct }}</td></tr>{% endcall %}
+    <div class="notice">达标请求须成功且同时满足 TTFT 与 TPOT 限制。成功率与 SLO 达标率均以全部提交请求为分母。分位数仅展示，不参与判定。</div>
+    {% call table('过载与恢复配置',['过载 / RPS','过载时长 / s','降压后 / RPS','恢复时限 / s','持续达标 / s']) %}
+    <tr>{% for field in ['overload_rps','overload_s','restore_rps','deadline_s','hold_s'] %}<td>{{ value(config.get(field)) }}</td>{% endfor %}</tr>{% endcall %}
+    <p class="note">停止条件：达到配置时长、发生服务崩溃或异常重启、单窗口 HTTP 5xx 占比达到 {{ config.stop_5xx_pct }}%。</p>
+  </section>
+  <section class="sheet report" id="capacity">
+    {{ heading('在线服务容量') }}
+    {{ cards([('复验通过容量','req/s',capacity_rps),('有效请求吞吐','req/s',steady.goodput_rps),('有效输出吞吐','token/s',steady.goodput_tokens_s),('复验 SLO 达标率','%',steady.attainment_pct)]) }}
+    <p class="note">横轴：实际发压速率（req/s）。青色竖线：复验通过档位。Goodput = 达标请求数 / 统计时长。</p>
+    {% if scan %}
+    {{ plot('请求吞吐 / req/s',scan,[('throughput_rps','成功请求'),('goodput_rps','Goodput')],18) }}
+    {{ plot('服务质量 / %',scan,[('success_pct','请求成功率'),('attainment_pct','SLO 达标率')],100,limit=config.attainment_pct,floor=60) }}
+    {% for field,title,limit,top in [('ttft_ms','首字延迟 / ms',config.ttft_ms,7000),('tpot_ms','生成延迟 / ms/token',config.tpot_ms,100)] %}
+    {{ plot(title,scan,[(field+'.p50','P50'),(field+'.p95','P95'),(field+'.p99','P99')],top,limit=limit) }}
+    {% endfor %}{% else %}<p>未执行</p>{% endif %}
+  </section>
+  <section class="sheet report" id="overload">
+    {{ heading('过载与极限表现') }}
+    {% if overload.status=='not_run' %}<p>未执行</p>{% else %}
+    {{ cards([('HTTP 429','次',overload.http_429),('HTTP 5xx','次',overload.http_5xx),('超时','次',overload.timeouts),('连接中断','次',overload.disconnected)]) }}
+    <p class="note">横轴：相对降压时刻（s）。橙色区间：受控过载。每个窗口 {{ config.window_s }} s。</p>
+    {% if windows %}
+    {{ plot('请求负载 / req/s',windows,[('rps','实际发压'),('goodput_rps','Goodput')],20,time=true) }}
+    {{ plot('请求异常 / 次',windows,[('http_429','429'),('http_5xx','5xx'),('timeouts','超时'),('disconnected','连接中断')],90,time=true,stack=true) }}
+    {{ plot('引擎资源 / %',windows,[('gpu_pct','GPU 利用率'),('kv_pct','KV Cache 占用')],100,time=true) }}
+    {% else %}<p>未采集</p>{% endif %}
+    {% call table('过载窗口 · 服务事件',['等待峰值 / 请求','OOM / 次','崩溃 / 次','异常重启 / 次']) %}
+    <tr>{% for field in ['queue_peak','oom','crashes','restarts'] %}<td>{{ value(overload.get(field)) }}</td>{% endfor %}</tr>{% endcall %}
+    <p class="note">过载存活判据：服务崩溃与异常重启次数均为零。HTTP 429 仅记录。</p>
+    {% endif %}
+  </section>
+  <section class="sheet report" id="recovery">
+    {{ heading('服务恢复能力') }}
+    {% if recovery.status=='not_run' %}<p>未执行</p>{% else %}
+    {{ cards([('持续达标起点','s',recovery.service_s),('持续达标确认','s',recovery.confirmed_s),('队列恢复','s',recovery.queue_s),('人工干预','次',recovery.manual)]) }}
+    <p class="note">横轴：相对降压时刻（s）。队列恢复：降压后首个窗口末等待请求数 ≤ {{ config.queue_limit }}。橙色区间为过载时段。</p>
+    {% if windows %}
+    {{ plot('服务质量 / %',windows,[('success_pct','请求成功率'),('attainment_pct','SLO 达标率')],100,time=true,limit=config.attainment_pct,floor=40) }}
+    {{ plot('队列积压 / 请求',windows,[('queue_end','窗口末等待请求')],120,time=true) }}
+    {% call table('同负载对比 · 过载前与降压后',['指标','过载前','降压后'],'wide') %}
+    {% for key,name in [('start_s','窗口起点 / s'),('rps','发压速率 / req/s'),('goodput_rps','Goodput / req/s'),('ttft_p99_ms','TTFT P99 / ms'),('tpot_p99_ms','TPOT P99 / ms/token'),('gpu_pct','GPU 利用率 / %'),('kv_pct','KV Cache 占用 / %')] %}
+    <tr><th>{{ name }}</th><td>{{ value(windows[0].get(key)) }}</td><td>{{ value(windows[-1].get(key)) }}</td></tr>{% endfor %}{% endcall %}
+    {% else %}<p>未采集</p>{% endif %}{% endif %}
+  </section>
+  <section class="sheet report" id="results">
+    {{ heading('验收结果') }}
+    {% call table('稳态复验',['指标','目标','观测'],'wide') %}
+    {% for label,target,actual in [('请求速率 / req/s',steady.rps,steady.actual_rps),('时长 / s',config.steady_s,steady.duration_s),('请求成功率 / %','≥ '~config.success_pct,steady.success_pct),('SLO 达标率 / %','≥ '~config.attainment_pct,steady.attainment_pct)] %}
+    <tr><th>{{ label }}</th><td>{{ value(target) }}</td><td>{{ value(actual) }}</td></tr>{% endfor %}{% endcall %}
+    {% call table('分项判定',['验收项','判据','结果'],'wide') %}
+    <tr><th>业务容量 / req/s</th><td>{{ '未设目标' if config.target_rps is none else '≥ '~config.target_rps }}</td><td>{{ state(checks.capacity) }}</td></tr>
+    <tr><th>服务质量</th><td>成功率与 SLO 达标率</td><td>{{ state(checks.quality) }}</td></tr>
+    <tr><th>过载存活</th><td>无崩溃、无异常重启</td><td>{{ state(checks.survival) }}</td></tr>
+    <tr><th>自主恢复</th><td>限时恢复并持续达标</td><td>{{ state(checks.recovery) }}</td></tr>{% endcall %}
+    {% if recovery.status!='not_run' %}
+    {% call table('自主恢复判据',['指标','验收条件','观测'],'wide') %}
+    <tr><th>持续达标起点 / s</th><td>≤ {{ config.deadline_s }}</td><td>{{ value(recovery.service_s) }}</td></tr>
+    <tr><th>持续达标时长 / s</th><td>≥ {{ config.hold_s }}</td><td>{{ value(recovery.hold_s) }}</td></tr>
+    <tr><th>异常重启 / 次</th><td>0</td><td>{{ value(recovery.restarts) }}</td></tr>
+    <tr><th>人工干预 / 次</th><td>0</td><td>{{ value(recovery.manual) }}</td></tr>{% endcall %}
+    {% endif %}
+    <p class="notice">容量取稳态复验通过的最高实测档位。未指定业务目标时仅记录容量，不判定容量高低。</p>
+  </section>
+  <section class="sheet report" id="appendix">
+    {{ heading('附表 · 负载与事件明细') }}
+    {% call table('档位统计 · 速率单位 req/s',['类型','目标','实际','提交数','成功数','达标数','Goodput','判定']) %}
+    {% for row in scan+[steady] %}<tr class="{{ 'marked' if loop.last }}"><th>{{ '复验' if loop.last else '扫描' }}</th>{% for field in ['rps','actual_rps','sent','successful','good','goodput_rps'] %}<td>{{ value(row.get(field)) }}</td>{% endfor %}<td>{{ state(row.status) }}</td></tr>{% endfor %}{% endcall %}
+    {% call table('延迟分位数 · P50 / P95 / P99',['实际 / RPS','TTFT / ms','TPOT / ms/token','成功率 / %','达标率 / %']) %}
+    {% for row in scan+[steady] %}<tr class="{{ 'marked' if loop.last }}"><th>{{ value(row.actual_rps) }}</th>{% for field in ['ttft_ms','tpot_ms'] %}<td>{% for quantile in ['p50','p95','p99'] %}{{ value(row.get(field,{}).get(quantile)) }}{{ ' / ' if not loop.last }}{% endfor %}</td>{% endfor %}<td>{{ value(row.success_pct) }}</td><td>{{ value(row.attainment_pct) }}</td></tr>{% endfor %}{% endcall %}
+    {% if windows %}
+    {% call table('连续观测窗口 · 相对降压时刻',['起点 / s','提交数','达标数','429','5xx','超时','断连','等待数']) %}
+    {% for row in windows %}<tr class="{{ 'marked' if row.start_s==0 }}">{% for key in ['start_s','sent','good','http_429','http_5xx','timeouts','disconnected','queue_end'] %}<td>{{ value(row.get(key)) }}</td>{% endfor %}</tr>{% endfor %}{% endcall %}
+    {% endif %}
+  </section>
+{% endblock %}

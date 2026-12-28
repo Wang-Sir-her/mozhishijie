@@ -1,0 +1,74 @@
+{% from 'charts.j2' import coordinates, length, number %}
+{% macro trend(group, chart) %}
+  <figure class="gpu-trend">
+    <figcaption>{{ chart.title }} · {{ chart.unit }}</figcaption>
+    <svg viewBox="0 0 320 163" role="img" aria-label="并发数与{{ chart.title }}">
+      {% for tick in range(3) %}
+        <path d="M36 {{ 128-tick*50 }}h253" stroke="#dce6ee"/>
+        <text x="28" y="{{ 132-tick*50 }}" text-anchor="end">{{ number(chart.limit*tick/2) }}</text>
+      {% endfor %}
+      {% set step = 253 / (group.labels|length - 1) %}
+      {% set stride = (44 / step)|round(0, 'ceil')|int %}
+      <path fill="none" stroke="currentColor" stroke-width="2.5"
+        d="{% for value in chart.samples %}{% if value is not none %}{{ 'M' if loop.first or chart.samples[loop.index0-1] is none else 'L' }}{{ 36+loop.index0*step }} {{ 128-100*value/chart.limit }} {% endif %}{% endfor %}"/>
+      {% for value in chart.samples %}
+        {% set pos = 36+loop.index0*step %}
+        {% set label = group.labels[loop.index0] %}
+        {% set visible = loop.last or (loop.index0 % stride == 0 and loop.revindex0 >= stride) %}
+        {% if visible %}<text x="{{ pos }}" y="151">{{ label }}</text>{% endif %}
+        {% if value is not none %}
+          {% set height = 128-100*value/chart.limit %}
+          <circle cx="{{ pos }}" cy="{{ height }}" r="3.6" fill="white" stroke="currentColor" stroke-width="2"><title>并发 {{ label }}：{{ number(value) }} {{ chart.unit }}</title></circle>
+          {% if visible %}<text x="{{ pos }}" y="{{ height-10 }}" text-anchor="{{ 'start' if loop.first else 'middle' }}" fill="currentColor" font-weight="600">{{ number(value) }}</text>{% endif %}
+        {% elif visible %}<text x="{{ pos }}" y="119">—</text>{% endif %}
+      {% endfor %}
+    </svg>
+  </figure>
+{% endmacro %}
+
+{% macro overview(usage, count, interval) %}
+  <div class="resource-scope"><strong>覆盖：有采样的工况 / 全部工况</strong>
+    {% if usage.points|length == 1 %}<span>输入 / 输出 / 并发　{{ coordinates(usage.points[0]) }}</span>{% endif %}
+    <span>仅统计成功轮次　·　间隔 {{ number(interval) }} 秒</span></div>
+  {% for group in usage.curves %}
+    <div class="resource-block">
+      <h3>资源随并发变化<small>输入 {{ length(group.inputs) }}　/　输出 {{ length(group.output) }}　·　横轴：并发数</small></h3>
+      <div class="resource-pair">{% for chart in group.charts %}{{ trend(group, chart) }}{% endfor %}</div>
+    </div>
+  {% endfor %}
+  {% for metric, title, unit, scale in [('util_pct','GPU 利用率','%',100), ('power_w','单卡功耗',' W',usage.power_scale)] %}
+    {% set devices = usage.rows|selectattr('kind','equalto','gpu')|selectattr('metric','equalto',metric)|list %}
+    {% for batch in devices|batch(10) %}
+    <div class="resource-block"><h3>{{ title }}<small>采样汇总　·　色条：均值　竖线：峰值　　0 – {{ scale }}{{ unit }}</small></h3>
+      {% for row in batch %}
+      <div class="device-meter"><span>{{ row.device }}　<small>{{ row.covered }}/{{ count }}</small></span>
+        <div class="capacity-track"><i style="width:{{ row.stats.mean*100/scale }}%"></i><b style="left:{{ row.stats.maximum*100/scale }}%"></b></div>
+        <strong>{{ number(row.stats.mean) }}{{ unit }} <small>/ {{ number(row.stats.maximum) }}{{ unit }}</small></strong>
+      </div>
+      {% endfor %}
+    </div>
+    {% endfor %}
+  {% endfor %}
+  {% set capacities = usage.rows|selectattr('kind','in',['engine','memory'])|list %}
+  {% set cards = usage.rows|selectattr('metric','equalto','memory_mib')|list %}
+  {% for batch in (cards + capacities)|batch(8) %}
+    <div class="resource-block"><h3>容量占用<small>采样峰值 / 总容量</small></h3><div class="resource-pair">
+      {% for row in batch %}
+      {% set capacity = usage.capacities[row.metric] %}
+      {% set unit = '%' if row.metric.endswith('_pct') else ' GiB' %}
+      <div class="capacity-item">
+        {{ row.device }} · {{ {'memory_mib':'显存','kv_pct':'KV Cache','used_gib':'主机内存','util_pct':'内存利用率'}[row.metric] }}
+        <span class="coverage">覆盖 {{ row.covered }}/{{ count }}</span>
+        <div><strong>{{ number(row.stats.maximum) }}{{ unit }}</strong>{% if capacity %} / {{ number(capacity) }}{{ unit }}{% endif %}</div>
+        {% if capacity and row.stats.maximum <= capacity %}
+        <div class="capacity-track"><i style="width:{{ row.stats.maximum*100/capacity }}%"></i></div>
+        <small>剩余 {{ number(capacity-row.stats.maximum) }}{{ unit }}</small>
+        {% endif %}
+      </div>
+      {% endfor %}
+    </div></div>
+  {% endfor %}
+  {% for row in usage.rows if row.kind == 'cpu' %}
+    <div class="resource-scope"><strong>CPU 利用率 · {{ row.device }}　覆盖 {{ row.covered }}/{{ count }}</strong><span>均值　{{ number(row.stats.mean) }}%　　 峰值　{{ number(row.stats.maximum) }}%</span></div>
+  {% endfor %}
+{% endmacro %}

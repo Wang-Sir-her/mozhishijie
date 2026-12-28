@@ -1,0 +1,120 @@
+{% extends 'layout.html.j2' %}
+{% from 'charts.j2' import number %}
+{% block styles %}{% include 'soak.css' %}{% endblock %}
+{% set states = {'pass':'通过','quality':'未通过','invalid':'测试无效','missing':'数据不足'} %}
+{% set labels = {
+  'duration':('持续发压时长','h'),
+  'load':('最低小时发压达成率','%'), 'coverage':('监控覆盖率','%'), 'success':('全程请求成功率','%'),
+  'interruptions':('累计服务中断','s'), 'restarts':('服务重启','次'), 'ttft':('小时 TTFT P99 最大值','ms'),
+  'tpot':('小时 TPOT P99 最大值','ms/token'), 'loss':('首末小时输出吞吐衰减','%'),
+  'ram_growth':('首末小时主机内存增长','%'), 'vram_growth':('首末小时单卡显存增长','%'),
+  'throttle':('热降频累计时长','s')} %}
+{% set metrics = [('gpu','GPU 利用率','%'),('cpu','CPU 利用率','%'),('kv','KV Cache 占用','%'),
+  ('vram','单卡显存','GiB'),('ram','主机内存','GiB'),('temperature','GPU 温度','°C'),('power','单卡功耗','W')] %}
+
+{% macro heading(name) %}<div class="heading"><h2>{{ name }}</h2></div>{% endmacro %}
+{% macro stats(items) %}
+<dl class="numbers">{% for label, value, unit in items %}<div><dt>{{ label }}</dt><dd>{{ value }} <small>{{ unit }}</small></dd></div>{% endfor %}</dl>
+{% endmacro %}
+{% macro start(title, names, style='') %}
+<div class="table-wrap flow"><table class="soak-table {{ style }}"><caption>{{ title }}</caption>
+<thead><tr>{% for name in names %}<th scope="col">{{ name }}</th>{% endfor %}</tr></thead><tbody>
+{% endmacro %}
+{% macro end() %}</tbody></table></div>{% endmacro %}
+{% macro plot(title, unit, series, low, high, limit=none) %}
+<figure class="history">
+  <figcaption><b>{{ title }}</b>　{{ unit }}<span>{% for field, label, color in series %}<i style="color:{{ color }}">● {{ label }}</i>{% endfor %}{% if limit is not none %}<i class="fail">┄ 阈值 {{ limit }}</i>{% endif %}</span></figcaption>
+  <svg viewBox="0 0 660 145" role="img" aria-label="{{ title }} · 逐小时统计">
+    {% for row in hours if row.over %}<rect x="{{ 51+row.hour*25 }}" y="12" width="25" height="100" fill="#fff0e6"/>{% endfor %}
+    {% for tick in range(3) %}
+      <path d="M51 {{ 12+50*tick }}h600" stroke="#d9e3ea"/>
+      <text x="43" y="{{ 16+50*tick }}" text-anchor="end">{{ number(high-tick*(high-low)/2) }}</text>
+    {% endfor %}
+    {% for tick in range(0,25,3) %}<text x="{{ 51+25*tick }}" y="133" text-anchor="middle">{{ '%02d'|format(tick) }}</text>{% endfor %}
+    {% if limit is not none %}<path d="M51 {{ 112-100*(limit-low)/(high-low) }}h600" stroke="#b74b16" stroke-dasharray="5 3"/>{% endif %}
+    {% for field, label, color in series %}
+      <path stroke="{{ color }}" stroke-width="2.2" fill="none" d="{% for row in hours %}{{ 'M' if loop.first else 'L' }}{{ 63.5+row.hour*25 }} {{ 112-100*(row[field]-low)/(high-low) }} {% endfor %}"/>
+      {% for row in hours %}<circle cx="{{ 63.5+row.hour*25 }}" cy="{{ 112-100*(row[field]-low)/(high-low) }}" r="3" fill="{{ '#be4e1f' if limit is not none and row[field]>limit else color }}" stroke="white"><title>{{ row.slot }} · {{ label }} {{ number(row[field]) }} {{ unit }}</title></circle>{% endfor %}
+    {% endfor %}
+  </svg>
+</figure>
+{% endmacro %}
+{% set blue = '#105a97' %}{% set teal = '#008274' %}
+{% block chapters %}
+{% include 'info.html.j2' %}
+<section class="sheet report" id="plan">
+  {{ heading('测试方案') }}
+  {{ stats([('计划时长', config.hours,'h'),('目标请求速率',config.rate,'req/s'),('监控采样间隔',config.sample_s,'s')]) }}
+  {{ start('负载配置',['参数','配置值'],'pairs') }}
+    <tr><th>施压方式</th><td>开环 · 等间隔发起请求 · 流式响应</td></tr>
+    <tr><th>数据集</th><td>合成混合负载 · 随机种子 {{ config.seed }}</td></tr>
+    <tr><th>预热时长</th><td>{{ config.warmup_min }} min · 不计入统计</td></tr>
+    <tr><th>单请求超时</th><td>{{ config.timeout_s }} s · 不重试</td></tr>
+    <tr><th>统计窗口</th><td>自然小时 · UTC+8 · 按请求发起时间归属</td></tr>
+  {{ end() }}
+  {{ start('每小时请求构成',['输入 / token','目标输出 / token','请求占比','占比分布']) }}
+  {% for context, output, share in config.mix %}<tr><th>{{ context }}</th><td>{{ output }}</td><td>{{ share }}%</td><td><span class="portion" style="width:{{ share }}%"></span></td></tr>{% endfor %}
+  {{ end() }}
+  {{ start('测试有效性',['检查项','计划值','实际值','验收条件']) }}
+  <tr><th>持续发压</th><td>{{ config.hours }} h</td><td>{{ number(active) }} h</td><td>连续 {{ config.hours }} h</td></tr>
+  <tr><th>最低小时发压达成率</th><td>100%</td><td>{{ number(checks[0].actual) }}%</td><td>≥ {{ config.thresholds.load }}%</td></tr>
+  <tr><th>监控采样点</th><td>{{ expected }}</td><td>{{ samples }}</td><td>覆盖率 ≥ {{ config.thresholds.coverage }}%</td></tr>
+  {{ end() }}
+  <p class="note">发压达成率 = 实际发起请求数 / 计划请求数。监控覆盖率 = 完整采样点数 / 计划采样点数。</p>
+</section>
+<section class="sheet report" id="reliability">
+  {{ heading('服务可靠性') }}
+  {{ stats([('发起请求', '{:,}'.format(requests),'次'),('请求成功率','%.4f'|format(success),'%'),('服务中断',downtime,'s')]) }}
+  {{ start('请求与服务事件',['成功请求','请求超时','HTTP 5xx','服务重启']) }}
+  <tr><td>{{ '{:,}'.format(successful) }}</td><td>{{ timeout }}</td><td>{{ errors }}</td><td>{{ restarts }}</td></tr>{{ end() }}
+  <figure class="lanes"><figcaption><b>异常时间线</b>　每格 1 h<span>UTC+8</span></figcaption>
+    {% for field, title in [('timeout','请求超时'),('server_error','HTTP 5xx'),('over','延迟超限'),('preemptions','引擎抢占'),('restarts','服务重启'),('interrupted_s','服务中断')] %}
+      <div><span>{{ title }}</span>{% for row in hours %}<span class="{{ 'hit' if row[field] }}"><a href="#hour-{{ row.hour }}" title="{{ row.slot }} · {{ title }}">{{ ('●' if field=='over' else row[field]) if row[field] else '' }}</a></span>{% endfor %}</div>
+    {% endfor %}
+    <div class="hours"><span></span>{% for row in hours %}<span>{{ '%02d'|format(row.hour) if row.hour%3==0 }}</span>{% endfor %}</div>
+  </figure>
+  {{ plot('排队压力','请求数',[('queue','每小时等待峰值',blue)],0,50) }}
+  {{ start('异常时段明细',['起始时刻','超时 / 次','5xx / 次','抢占 / 次','TTFT P99 / ms']) }}
+  {% for index in events %}{% set row=hours[index] %}<tr class="{{ 'warn' if row.over }}"><th>{{ row.slot }}</th><td>{{ row.timeout }}</td><td>{{ row.server_error }}</td><td>{{ row.preemptions }}</td><td>{{ row.ttft }}</td></tr>{% endfor %}
+  {{ end() }}
+  <p class="note">请求成功率 = 正常完成流式响应的请求数 / 发起请求数。延迟超限按小时 P99 判定。</p>
+</section>
+<section class="sheet report" id="performance">
+  {{ heading('性能稳定性') }}
+  <p class="note">横轴为小时（UTC+8）。橙色底纹标记延迟超限窗口。延迟仅统计成功请求。</p>
+  {{ plot('输出吞吐','token/s',[('output','成功请求输出 token 数 / 窗口秒数',blue)],0,1100) }}
+  {{ plot('首字延迟','ms',[('ttft','TTFT P99',blue)],0,2600,config.thresholds.ttft) }}
+  {{ plot('每 token 生成耗时','ms/token',[('tpot','TPOT P99',teal)],0,40,config.thresholds.tpot) }}
+  {{ start('同负载对比 · 最差窗口按 TTFT P99 选取',['指标','初期 00:00','中期 12:00','末期 23:00','最差 '+hours[worst].slot,'首末变化'],'compare') }}
+  {% for field, title in [('output','输出 / token/s'),('ttft','TTFT / ms'),('tpot','TPOT / ms/token'),('itl','ITL / ms'),('e2e','E2E / ms')] %}
+    <tr><th>{{ title }}</th>{% for index in [0,12,23,worst] %}<td>{{ number(hours[index][field]) }}</td>{% endfor %}<td>{{ '%+.2f'|format(change[field]) }}%</td></tr>
+  {% endfor %}{{ end() }}
+  <p class="note">表中延迟均取 P99。首末变化 =（末小时值 / 首小时值 − 1）× 100%。</p>
+</section>
+<section class="sheet report" id="resources">
+  {{ heading('资源稳定性') }}
+  <p class="note">单卡指标取各卡最大值。显存、主机内存及功耗取小时均值。橙色底纹标记延迟超限窗口。</p>
+  {{ plot('显存与主机内存','GiB',[('vram','单卡显存均值',blue),('ram','主机内存均值',teal)],60,140) }}
+  {{ plot('计算与缓存','%',[('gpu','GPU 均值',blue),('cpu','CPU 均值',teal),('kv','KV Cache 峰值','#7456a1')],0,100) }}
+  {{ plot('热状态','°C',[('temperature','GPU 温度峰值',blue)],40,90) }}
+  {{ start('分时资源统计',['指标','首小时','末小时','小时均值','小时最大值'],'compare') }}
+  {% for field, title, unit in metrics %}<tr><th>{{ title }} / {{ unit }}</th><td>{{ number(hours[0][field]) }}</td><td>{{ number(hours[-1][field]) }}</td><td>{{ number(resources[field].average) }}</td><td>{{ number(resources[field].peak) }}</td></tr>{% endfor %}{{ end() }}
+</section>
+<section class="sheet report" id="verdict">
+  {{ heading('验收结果') }}
+  <div class="decision {{ verdict }}"><span>综合判定</span><strong>{{ states[verdict] }}</strong></div>
+  {{ start('验收规则与观测值',['验收项','验收条件','观测值','判定'],'checks') }}
+  {% for check in checks %}{% set title, unit=labels[check.key] %}
+    <tr class="{{ 'warn' if check.status!='pass' }}"><th>{{ title }}</th><td>{{ check.direction }} {{ check.limit }} {{ unit }}</td><td>{{ '%.4f'|format(check.actual) if check.key=='success' else number(check.actual) }} {{ unit }}</td><td><span class="state {{ check.status }}">{{ states[check.status] }}</span></td></tr>
+  {% endfor %}{{ end() }}
+  {% if over %}<div class="notice alert"><h3>延迟超限窗口</h3>{% for row in hours if row.over %}<a href="#hour-{{ row.hour }}">{{ row.slot }} 起　/　1 h　　TTFT P99　{{ row.ttft }} ms　　TPOT P99　{{ row.tpot }} ms/token</a>{% endfor %}</div>{% endif %}
+  <p class="note">判定顺序：发压不达标为测试无效；监控覆盖不足为数据不足；任一质量指标超限为未通过；全部达标为通过。阈值仅用于本次模拟测试。</p>
+</section>
+<section class="sheet report" id="appendix">
+  {{ heading('附表 · 逐小时统计') }}
+  <p class="note">2026-12-22　/　UTC+8　　每行对应自起始时刻起的 1 小时，延迟为 P99，橙色行表示延迟超限。</p>
+  {{ start('请求与性能明细',['时刻','请求数','失败数','输出吞吐','TTFT','TPOT','等待峰值','KV 峰值'],'hourly') }}
+  {% for row in hours %}<tr id="hour-{{ row.hour }}" class="{{ 'warn' if row.over }}"><th>{{ row.slot }}</th><td>{{ row.sent }}</td><td>{{ row.failed }}</td><td>{{ number(row.output) }}</td><td>{{ row.ttft }}</td><td>{{ row.tpot }}</td><td>{{ row.queue }}</td><td>{{ row.kv }}%</td></tr>{% endfor %}{{ end() }}
+  <p class="note">输出吞吐：token/s　　TTFT：ms　　TPOT：ms/token　　等待峰值：请求数</p>
+</section>
+{% endblock %}

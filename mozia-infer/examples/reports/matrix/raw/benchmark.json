@@ -1,0 +1,312 @@
+{
+  "suite": "matrix-1.0.0",
+  "demo": true,
+  "service": "Demo-32B · 对话服务",
+  "scenario": "性能基线",
+  "date": "2026-12-23",
+  "info": {
+    "accelerator": "Demo GPU",
+    "gpu_count": 2,
+    "vram_gib": 80,
+    "cpu": "Demo CPU 96C",
+    "memory_gib": 512,
+    "os": "Linux x86_64",
+    "driver": "6.0",
+    "runtime": "Demo Runtime 4.0",
+    "engine": "Demo Engine 2.4",
+    "model": "Demo-32B-Instruct",
+    "parameters": "32B",
+    "precision": "BF16",
+    "quantization": "无",
+    "image": "demo/serve:2.4.0",
+    "context": 131072,
+    "max_sequences": 32,
+    "parallel": "TP=2",
+    "startup": "demo-engine serve /models/Demo-32B-Instruct --tensor-parallel 2 --context-length 131072 --max-active-sequences 32 --disable-prefix-cache",
+    "environment": {
+      "CUDA_VISIBLE_DEVICES": "0,1",
+      "OMP_NUM_THREADS": "12"
+    },
+    "period": "2026-12-23 09:00–09:18 UTC+8",
+    "tool": "mozia-infer 0.1.0-demo"
+  },
+  "config": {
+    "source": "Demo Bench",
+    "version": "1.0.0",
+    "dataset": "synthetic",
+    "mode": "closed_loop",
+    "seed": 42,
+    "warmup_requests": 2,
+    "cache": "disabled",
+    "ignore_eos": true,
+    "mtp_enabled": true,
+    "sample_interval_s": 1
+  },
+  "points": [
+    {
+      "input_tokens": 1024,
+      "output_tokens": 64,
+      "concurrency": 1,
+      "rounds": [
+        {
+          "status": "ok",
+          "requests": 2,
+          "duration_s": 2.386,
+          "mtp": {
+            "draft_tokens": 120,
+            "accepted_tokens": 79,
+            "verification_steps": 40
+          },
+          "prefill": {
+            "tokens": 2048,
+            "execution_ms": 212
+          }
+        }
+      ]
+    },
+    {
+      "input_tokens": 1024,
+      "output_tokens": 64,
+      "concurrency": 2,
+      "rounds": [
+        {
+          "status": "ok",
+          "requests": 4,
+          "duration_s": 2.552,
+          "mtp": {
+            "draft_tokens": 240,
+            "accepted_tokens": 149,
+            "verification_steps": 80
+          },
+          "prefill": {
+            "tokens": 4096,
+            "execution_ms": 238
+          }
+        }
+      ]
+    },
+    {
+      "input_tokens": 1024,
+      "output_tokens": 64,
+      "concurrency": 4,
+      "rounds": [
+        {
+          "status": "ok",
+          "requests": 8,
+          "duration_s": 3.01,
+          "mtp": {
+            "draft_tokens": 510,
+            "accepted_tokens": 301,
+            "verification_steps": 170
+          },
+          "prefill": {
+            "tokens": 8192,
+            "execution_ms": 290
+          }
+        }
+      ]
+    },
+    {
+      "input_tokens": 1024,
+      "output_tokens": 64,
+      "concurrency": 8,
+      "rounds": [
+        {
+          "status": "ok",
+          "requests": 16,
+          "duration_s": 3.926,
+          "mtp": {
+            "draft_tokens": 1110,
+            "accepted_tokens": 599,
+            "verification_steps": 370
+          },
+          "prefill": {
+            "tokens": 16384,
+            "execution_ms": 394
+          }
+        }
+      ]
+    },
+    {
+      "input_tokens": 4096,
+      "output_tokens": 64,
+      "concurrency": 1,
+      "rounds": [
+        {
+          "status": "ok",
+          "requests": 2,
+          "duration_s": 3.194,
+          "mtp": {
+            "draft_tokens": 120,
+            "accepted_tokens": 77,
+            "verification_steps": 40
+          },
+          "prefill": {
+            "tokens": 8192,
+            "execution_ms": 771
+          }
+        }
+      ]
+    },
+    {
+      "input_tokens": 4096,
+      "output_tokens": 64,
+      "concurrency": 4,
+      "rounds": [
+        {
+          "status": "ok",
+          "requests": 8,
+          "duration_s": 3.818,
+          "mtp": {
+            "draft_tokens": 540,
+            "accepted_tokens": 308,
+            "verification_steps": 180
+          },
+          "prefill": {
+            "tokens": 32768,
+            "execution_ms": 849
+          }
+        },
+        {
+          "status": "ok",
+          "requests": 8,
+          "duration_s": 3.966,
+          "mtp": {
+            "draft_tokens": 525,
+            "accepted_tokens": 296,
+            "verification_steps": 175
+          },
+          "prefill": {
+            "tokens": 32768,
+            "execution_ms": 849
+          }
+        },
+        {
+          "status": "ok",
+          "requests": 8,
+          "duration_s": 4.114,
+          "mtp": {
+            "draft_tokens": 531,
+            "accepted_tokens": 304,
+            "verification_steps": 177
+          },
+          "prefill": {
+            "tokens": 32768,
+            "execution_ms": 849
+          }
+        }
+      ]
+    },
+    {
+      "input_tokens": 4096,
+      "output_tokens": 64,
+      "concurrency": 8,
+      "rounds": [
+        {
+          "status": "ok",
+          "requests": 16,
+          "duration_s": 4.734,
+          "mtp": {
+            "draft_tokens": 1200,
+            "accepted_tokens": 624,
+            "verification_steps": 400
+          },
+          "prefill": {
+            "tokens": 65536,
+            "execution_ms": 953
+          }
+        }
+      ]
+    },
+    {
+      "input_tokens": 8192,
+      "output_tokens": 64,
+      "concurrency": 1,
+      "rounds": [
+        {
+          "status": "ok",
+          "requests": 2,
+          "duration_s": 4.23,
+          "mtp": {
+            "draft_tokens": 120,
+            "accepted_tokens": 72,
+            "verification_steps": 40
+          },
+          "prefill": {
+            "tokens": 16384,
+            "execution_ms": 1515
+          }
+        }
+      ]
+    },
+    {
+      "input_tokens": 8192,
+      "output_tokens": 64,
+      "concurrency": 2,
+      "rounds": [
+        {
+          "status": "ok",
+          "requests": 4,
+          "duration_s": 4.396,
+          "mtp": {
+            "draft_tokens": 270,
+            "accepted_tokens": 157,
+            "verification_steps": 90
+          },
+          "prefill": {
+            "tokens": 32768,
+            "execution_ms": 1541
+          }
+        }
+      ]
+    },
+    {
+      "input_tokens": 8192,
+      "output_tokens": 64,
+      "concurrency": 4,
+      "rounds": [
+        {
+          "status": "ok",
+          "requests": 8,
+          "duration_s": 4.854,
+          "mtp": {
+            "draft_tokens": 600,
+            "accepted_tokens": 318,
+            "verification_steps": 200
+          },
+          "prefill": {
+            "tokens": 65536,
+            "execution_ms": 1593
+          }
+        }
+      ]
+    },
+    {
+      "input_tokens": 8192,
+      "output_tokens": 64,
+      "concurrency": 8,
+      "rounds": [
+        {
+          "status": "oom",
+          "requests": 16
+        }
+      ]
+    },
+    {
+      "input_tokens": 8192,
+      "output_tokens": 128,
+      "concurrency": 1,
+      "rounds": [
+        {
+          "status": "ok",
+          "requests": 2,
+          "duration_s": 6.532,
+          "prefill": {
+            "tokens": 16384,
+            "execution_ms": 1515
+          }
+        }
+      ]
+    }
+  ]
+}

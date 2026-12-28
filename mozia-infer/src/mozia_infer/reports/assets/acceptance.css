@@ -1,0 +1,58 @@
+    :root { --blue: #14678d; --wash: #f1f6fa; --ink: #092844 }
+    .sample-mark { font-size: 10px; color: #995024; letter-spacing: .04em; white-space: nowrap }
+    .cover .sample-mark { position: absolute; right: var(--gutter); top: 10.5cqw; font-size: 1.7cqw }
+    .cover h1 { font-size: 10.2cqw }
+    .index-page .heading { width: 82% }
+    .sheet.report, .sheet.report[data-continues] { gap: 17px; justify-content: flex-start }
+    .sheet.report .folio { margin-top: auto }
+    .report .heading h2 { margin-bottom: 8px }
+    #appendix h2 { font-size: 31px }
+    .identity { display: flex; align-items: center; justify-content: space-between; gap: 10px; line-height: 1.5; font-size: 12px; color: var(--soft) }
+    .identity strong { font-size: 18px; overflow-wrap: anywhere }
+    .identity span { text-align: right }
+    .report .fact-table tr > :last-child:not([colspan]) { text-align: left; width: auto }
+    .report .fact-table thead th { color: var(--blue); font-size: 14px; background: #ecf5f8 }
+    .report .fact-table tbody th { font-weight: 500; color: #495e73 }
+    .report .fact-table tbody :is(th,td) { padding: 8px 10px; line-height: 1.55; font-size: 13px; vertical-align: top }
+    .report .value { white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 2 }
+    .report .fact-table .command { font: 12px/1.7 var(--mono); background: #f5f8fb; color: #0e4366 }
+    .evidence thead small { float: right; font-weight: 400 }
+    .evidence tbody small { display: inline-block; min-width: 40px; color: var(--blue) }
+    .record-start { border-top: 1.5px solid #9eb8c7 }
+    .report .detail caption { text-align: left; color: var(--blue); font-weight: 600; font-size: 15px; padding-bottom: 8px }
+    .metadata dd, .identity > * { overflow-wrap: anywhere; min-width: 0 }
+    .track, .legend { display: flex; gap: 2px }
+    .track { height: 6px }
+    .legend { margin-top: 9px; justify-content: space-between; font-size: 12px }
+    .legend b { margin-left: 5px }
+    .pass { --tone: #067773 }
+    .fail { --tone: #b34323 }
+    .not_run { --tone: #986508 }
+    .disabled { --tone: #687890 }
+    .track span, .state::before { background: var(--tone) }
+    .state { white-space: nowrap; color: var(--tone); font-weight: 550 }
+    .state::before { display: inline-block; content: ''; width: .48em; height: .48em; border-radius: 50%; margin-right: .48em; vertical-align: .12em }
+    .report table { table-layout: fixed; min-width: 580px }
+    .report th, .report td { white-space: normal; overflow-wrap: anywhere; text-align: left; padding: 10px 8px; font-size: 12px }
+    .report tr > :last-child:not([colspan]) { text-align: right; width: 78px }
+    .report .observations tr > :first-child { width: 19% }
+    .report .observations tr > :nth-child(2) { width: 36% }
+    .report .observations thead th:first-child { color: var(--blue); font-weight: 650 }
+    .report .summary tr > :first-child { width: 23% }
+    .report .summary tr > :not(:first-child):not(:last-child) { text-align: center }
+    .report .detail tr > :first-child, .report .detail tr > :nth-child(2) { width: 14% }
+    .report .detail tr > :nth-child(3) { width: 17% }
+    .report .detail tr > :nth-child(4) { width: 23% }
+    .report .detail td, .report .detail th { padding: 10px 6px; vertical-align: top }
+    .report .detail tr:target { background: #e2f4f5 }
+    .exceptions { display: grid; gap: 6px; font-size: 13px }
+    .exceptions h3 { margin-bottom: 3px }
+    .report .note a, .exceptions a { color: var(--blue) }
+    .report .notice { font-size: 13px; padding-block: 11px }
+    @media screen and (max-width: 620px) {
+      .report .heading h2, #appendix h2 { font-size: 5.2vw }
+      .legend, .sample-mark { font-size: 9px }
+      .index-page .heading { width: 100% }
+      .identity { flex-wrap: wrap }
+      .heading .mast { gap: 6px }
+    }

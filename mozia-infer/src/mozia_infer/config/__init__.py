@@ -49,5 +49,6 @@ def __getattr__(name: str):
         return set(registry.OPTIONAL_CHECKS)
     return {
         "accept": registry.acceptance_options(),
+        'accuracy': set(registry.ACCURACY.options),
         **{key: set(task.options) for key, task in registry.PERFORMANCE_TESTS.items()},
     }

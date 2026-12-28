@@ -1,0 +1,112 @@
+{% from 'charts.j2' import number, length, coordinates, curve %}
+{% macro scope(group) %}输入 {{ length(group.inputs) }}　/　输出 {{ length(group.output) }}{% endmacro %}
+
+{% macro latency(data) %}
+  <p class="note">单位：ms　·　色条对比同一指标的 P95。ITL 按 token 间隔计样，其余按请求计样。<br>* 样本不足 100，P99 等于样本最大值，不代表稳定的尾延迟。</p>
+  {% for pair in data|batch(2) %}
+  <div class="percentiles">
+    {% for chart in pair %}
+    <figure><h3>{{ chart.key }}　{{ chart.title }}</h3>
+      <div class="percentile-row legend-row"><span>输入 / 输出 / 并发</span><span>样本</span><span>P50</span><span>P95</span><span>P99</span></div>
+      {% for coords, stats in chart.rows %}
+        <div class="percentile-row"><span>{{ coordinates(coords) }}</span><span>{{ stats.count }}</span>
+          <span>{{ number(stats.p50) }}</span>
+          <span class="percentile-bar" style="--span:{{ 100*stats.p95/chart.peak }}%">{{ number(stats.p95) }}</span>
+          <span{% if stats.count < 100 %} class="low-sample"{% endif %}>{{ number(stats.p99) }}{{ '*' if stats.count < 100 }}</span>
+        </div>
+      {% endfor %}
+    </figure>
+    {% endfor %}
+  </div>
+  {% endfor %}
+{% endmacro %}
+
+{% macro scaling(groups) %}
+  <div class="resource-scope"><strong>横轴：并发数</strong><span class="actual">━ 实测吞吐</span><span class="ideal">┄ 理想吞吐 = 单路吞吐 × 并发</span></div>
+  {% for group in groups %}
+    <div class="analysis-block">
+      <h3>{{ scope(group) }}<small>扩展效率　{% for level, efficiency in group.efficiency[:4] %}　并发 {{ level }} · {{ number(efficiency) }}%{% endfor %}{{ ' …' if group.efficiency|length > 4 }}</small></h3>
+      {{ curve(group, group.chart) }}
+    </div>
+  {% endfor %}
+{% endmacro %}
+
+{% macro tradeoffs(groups) %}
+  <div class="resource-scope"><strong>横轴：并发数（低 → 高）</strong><span>蓝点：Pareto 前沿　　灰点：其他工况　　— 无有效数据</span></div>
+  {% for group in groups %}
+  <div class="analysis-block">
+    <h3>{{ scope(group) }}<small>每路 Decode · token/s/user</small></h3>
+    <figure class="trend"><figcaption><b>输出吞吐</b>　token/s</figcaption>
+      <svg viewBox="0 0 660 192" role="img" aria-label="按并发数递增的输出吞吐与每路 Decode">
+        {% set step = 532 / (group.labels|length - 1) %}
+        {% set stride = (64 / step)|round(0,'ceil')|int %}
+        {% for tick in range(3) %}
+          <path d="M84 {{ 137-56*tick }}h532" class="rule"/>
+          <text x="50" y="{{ 141-56*tick }}" text-anchor="end">{{ number(group.peak*tick/2) }}</text>
+        {% endfor %}
+        <text x="50" y="160" text-anchor="end">并发数</text>
+        <text x="50" y="182" text-anchor="end">每路</text>
+        <path fill="none" stroke="#14678d" stroke-width="2" d="{% for level in group.labels %}{% if level in group.pairs %}{{ 'M' if loop.first or group.labels[loop.index0-1] not in group.pairs else 'L' }}{{ 84+loop.index0*step }} {{ 137-112*group.pairs[level][1]/group.peak }} {% endif %}{% endfor %}"/>
+        {% for level in group.labels %}
+          {% set pair = group.pairs.get(level) %}
+          {% set visible = loop.last or (loop.index0 % stride == 0 and loop.revindex0 >= stride) %}
+          <g transform="translate({{ 84+loop.index0*step }},0)" text-anchor="middle">
+            {% if visible %}
+            <text y="160" font-weight="600">{{ level }}</text>
+            <text y="182">{{ number(pair[0]) if pair else '—' }}</text>
+            {% endif %}
+            {% if pair %}
+            {% set height = 137-112*pair[1]/group.peak %}
+            <circle cy="{{ height }}" r="4" fill="{{ '#12698b' if pair in group.frontier else '#8c9daf' }}">
+              <title>并发 {{ level }} · 每路 {{ number(pair[0]) }} token/s/user · 输出 {{ number(pair[1]) }} token/s</title>
+            </circle>
+            {% if visible %}<text y="{{ height-10 }}" fill="#103657" font-weight="600">{{ number(pair[1]) }}</text>{% endif %}
+            {% endif %}
+          </g>
+        {% endfor %}
+      </svg>
+    </figure>
+  </div>
+  {% endfor %}
+{% endmacro %}
+
+{% macro telemetry(group, fields) %}
+  <div class="analysis-block">
+    <h3>{{ scope(group) }}<small>{% if group.device is defined %}{{ group.device }}　·　{% endif %}横轴：并发数</small></h3>
+    <div class="telemetry">
+    {% for key, title, unit in fields %}
+      {% set values = group.rows|selectattr(key,'defined')|map(attribute=key)|list %}
+      {% if values %}
+      {% set ceiling = 100 if unit == '%' else (values|max or 1) %}
+      {% set step = 214 / ([group.labels|length-1,1]|max) %}
+      <figure><figcaption>{{ title }} · {{ unit }}</figcaption>
+        <svg viewBox="0 0 300 176" role="img" aria-label="{{ title }}随并发数变化">
+          {% for tick in range(3) %}
+            {% if tick != 1 or key not in ['waiting','preemptions'] or ceiling % 2 == 0 %}
+            <path d="M45 {{ 140-55*tick }}h234" stroke="#dce6ee"/>
+            <text x="36" y="{{ 144-55*tick }}" text-anchor="end">{{ number(ceiling*tick/2) }}</text>
+            {% endif %}
+          {% endfor %}
+          {% if key in ['rate','length'] %}
+          <path stroke="currentColor" fill="none" stroke-width="2.5" d="{% for row in group.rows %}{% if key in row %}{{ 'M' if loop.first or key not in group.rows[loop.index0-1] else 'L' }}{{ 55+step*loop.index0 }} {{ 140-110*row[key]/ceiling }} {% endif %}{% endfor %}"/>
+          {% endif %}
+          {% for row in group.rows %}
+            {% set pos = 55+loop.index0*step if group.rows|length > 1 else 162 %}
+            {% set visible = loop.last or (loop.index0 % ((48/step)|round(0,'ceil')|int) == 0 and loop.revindex0*step >= 48) %}
+            {% if visible %}<text x="{{ pos }}" y="162">{{ group.labels[loop.index0] }}</text>{% endif %}
+            {% if key in row %}
+              {% set height = 110*row[key]/ceiling %}
+              <g><title>并发 {{ group.labels[loop.index0] }} · {{ number(row[key]) }} {{ unit }}</title>
+                {% if key in ['rate','length'] %}<circle cx="{{ pos }}" cy="{{ 140-height }}" r="4" fill="white" stroke="currentColor" stroke-width="2"/>
+                {% else %}<path d="M{{ pos }} 140v-{{ height }}" stroke="currentColor" stroke-width="{{ [18, step*0.6]|min }}"/>{% endif %}
+                {% if visible %}<text x="{{ pos }}" y="{{ 130-height }}" fill="currentColor" font-weight="600">{{ number(row[key]) }}</text>{% endif %}
+              </g>
+            {% elif visible %}<text x="{{ pos }}" y="129">—</text>{% endif %}
+          {% endfor %}
+        </svg>
+      </figure>
+      {% endif %}
+    {% endfor %}
+    </div>
+  </div>
+{% endmacro %}

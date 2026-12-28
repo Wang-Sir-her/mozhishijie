@@ -1,7 +1,7 @@
 import os
 import re
 from collections.abc import Mapping
-from copy import deepcopy
+from ..core.settings import merge_config, SECRET, redact
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -48,45 +48,6 @@ def _expand(value: Any) -> Any:
         return [_expand(item) for item in value]
     if isinstance(value, dict):
         return {key: _expand(item) for key, item in value.items()}
-    return value
-
-
-def merge_config(base: dict[str, Any], override: Mapping[str, Any]) -> dict[str, Any]:
-    result = deepcopy(base)
-    for key, value in override.items():
-        result[key] = (
-            merge_config(result[key], value)
-            if isinstance(value, Mapping) and isinstance(result.get(key), dict)
-            else deepcopy(value)
-        )
-    return result
-
-
-SECRET = re.compile(
-    r"api[_-]?key|password|secret|authorization|credential|^token$|[_-](token|key)$|headers|cookie|^env$|extra_args|inference_perf_command",
-    re.IGNORECASE,
-)
-
-
-def redact(value):
-    if isinstance(value, dict):
-        result = {}
-        for key, item in value.items():
-            if key == "env" and isinstance(item, dict):
-                result[key] = dict.fromkeys(item, "***")
-            elif (
-                key == "inference_perf_command"
-                and isinstance(item, str)
-                and not any(c.isspace() for c in item)
-            ):
-                result[key] = item
-            elif item and SECRET.search(str(key)):
-                result[key] = "***"
-            else:
-                result[key] = redact(item)
-        return result
-    if isinstance(value, (list, tuple)):
-        return [redact(x) for x in value]
     return value
 
 
@@ -156,6 +117,7 @@ def _execution(raw: dict) -> ExecutionConfig:
         execution_raw,
         {
             "inference_perf_command",
+            "evalscope_command",
             "timeout_seconds",
             "extra_args",
             "env",
@@ -237,6 +199,7 @@ def _execution(raw: dict) -> ExecutionConfig:
             execution_raw.get("probe_target", True), "execution.probe_target"
         ),
         extra_args=tuple(args),
+        evalscope_command=string(execution_raw.get('evalscope_command', 'evalscope'), 'evalscope_command', True),
         env=dict(env),
     )
 
@@ -288,16 +251,18 @@ def _output(raw: dict) -> OutputConfig:
 
 def _parse(raw: dict[str, Any]) -> MoziaConfig:
     keys(
-        raw, {"version", "project", "target", "execution", "tests", "output"}, "config"
+        raw, {"version", "project", "target", "execution", "tests", "output", "monitoring"}, "config"
     )
     version = integer(raw.get("version", 1), "version", 1)
     if version != 1:
         raise ConfigError("version must be 1")
     project = string(raw.get("project", "mozia-infer"), "project", True)
     target = _target(raw)
-    return MoziaConfig(
-        version, project, target, _execution(raw), _tests(raw, target), _output(raw)
-    )
+    from ..collectors.prometheus import validate_monitoring
+
+    monitor = mapping(raw.get('monitoring', {}), 'monitoring')
+    validate_monitoring(monitor)
+    return MoziaConfig(version, project, target, _execution(raw), _tests(raw, target), _output(raw), monitor)
 
 
 def load_config(

@@ -44,6 +44,24 @@ class CliTests(unittest.TestCase):
         self.assertEqual(proc.stdout, "")
         self.assertIn("disabled", proc.stderr)
 
+    def test_matrix_report_offline_roundtrip(self):
+        example = self.project / 'examples/reports/matrix'
+        self.cli('report', str(example / 'raw'), '-o', 'bundle')
+        bundle = self.folder / 'bundle'
+        for name in ('benchmark.json', 'requests.jsonl', 'monitor.jsonl'):
+            self.assertTrue((bundle / 'raw' / name).is_file())
+        self.cli('report', 'bundle/raw', '-o', 'report.json')
+        self.assertEqual((self.folder / 'report.json').read_bytes(), (bundle / 'report.json').read_bytes())
+        report = (self.folder / 'report.json').read_text(encoding='utf-8')
+        for key in ('"successful":', '"itl_ms":', '"resources":', '"ttft_ms":', '"computed_metrics":'):
+            self.assertNotIn(key, report)
+        self.assertEqual(json.loads(report)['totals']['rounds'], 14)
+        (bundle / 'raw').rename(self.folder / 'hidden')
+        self.cli('report', 'report.json', '-o', 'offline.html')
+        self.assertEqual((bundle / 'report.html').read_bytes(), (self.folder / 'offline.html').read_bytes())
+        self.assertEqual((example / 'report.html').read_bytes(), (bundle / 'report.html').read_bytes())
+        self.cli('report', 'report.json', '-o', 'report.json', expected=2)
+
     def test_engine_failure_is_json_and_archive_can_be_verified(self):
         fake = self.project / "tests/fixtures/fake_engine.py"
         command = f'"{Path(sys.executable).as_posix()}" "{fake.as_posix()}"'

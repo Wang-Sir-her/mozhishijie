@@ -1,0 +1,39 @@
+{% set titles = {
+  'model_present':'模型已列出', 'choices':'候选数', 'finish_reason':'停止原因',
+  'chunks':'分片数', 'assembled':'拼接成功', 'done':'收到 [DONE]',
+  'input_tokens':'输入', 'output_tokens':'输出', 'total_tokens':'总计',
+  'deserialized':'反序列化成功', 'http':'HTTP', 'error_object':'错误对象',
+  'text_blocks':'文本块', 'start_event':'起始事件', 'ordered':'顺序正确', 'stop_event':'终止事件',
+  'error_type_present':'含错误类型', 'message_present':'含错误消息',
+  'matched':'匹配', 'schema_valid':'结构有效', 'tool':'工具', 'arguments_valid':'参数有效',
+  'limit_type':'limit 类型', 'calls':'调用次数', 'distinct_cities':'城市数', 'same_turn':'同轮调用',
+  'extracted_value':'提取值', 'sequence_matched':'顺序匹配', 'separated':'输出分离',
+  'present_when_disabled':'关闭后含思考字段', 'levels':'生效等级', 'temperatures':'温度',
+  'top_p':'Top-P', 'top_k':'Top-K', 'runs':'执行次数', 'identical':'序列一致',
+  'repetition_penalty':'重复惩罚', 'marker_present':'残留停止词', 'trailing_tokens':'后续输出',
+  'cross_chunk':'跨分片', 'eos_seen':'检测到 EOS', 'limit_hit':'触及长度上限',
+  'stop_index':'停止词索引', 'truncated_tokens':'截断', 'requests':'请求', 'completed':'完成',
+  'context_error':'上下文超限错误', 'repeated_blocks':'重复块', 'cross_contamination':'串话',
+  'cache_hit':'缓存命中', 'character_differences':'差异字符数', 'terminated':'请求终止',
+  'released':'资源释放', 'invalid_http':'非法请求 HTTP', 'followup_http':'随后请求 HTTP', 'restarts':'重启次数',
+  'protocol':'协议', 'parameters':'请求参数', 'position_pct':'埋针位置', 'concurrency':'请求并发',
+  'active':'活跃峰值', 'duration_ms':'耗时', 'raw_input':'原始输入', 'raw_output':'原始输出',
+  'error_message':'原始错误消息', 'expected_output':'预期输出', 'evidence':'证据位置'
+} %}
+{% set units = {'input_tokens':' token', 'output_tokens':' token', 'total_tokens':' token',
+                'truncated_tokens':' token', 'trailing_tokens':' token', 'duration_ms':' ms', 'position_pct':'%'} %}
+{% macro value_text(field, value) -%}
+  {%- if value is none -%}—
+  {%- elif value is boolean -%}{{ '是' if value else '否' }}
+  {%- elif value is mapping -%}
+    {%- for key, item in value|dictsort -%}{{ key }}={{ item|tojson }}{{ ' · ' if not loop.last }}{%- endfor -%}
+  {%- elif value is sequence and value is not string -%}{{ value|join(' / ') }}
+  {%- else -%}{{ value }}{{ units.get(field, '') }}
+  {%- endif -%}
+{%- endmacro %}
+{% macro result(actual) -%}
+  {%- for field, value in actual.items() -%}
+    {{ titles[field] }}：{{ value_text(field, value) }}{{ '\n' if not loop.last }}
+  {%- else -%}—
+  {%- endfor -%}
+{%- endmacro %}

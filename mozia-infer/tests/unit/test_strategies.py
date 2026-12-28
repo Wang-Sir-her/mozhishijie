@@ -20,7 +20,7 @@ class StrategyTests(unittest.TestCase):
         self.assertEqual(OPTIONS["stress"], PERFORMANCE_TESTS["stress"].options)
 
     def test_registry_drives_defaults_and_rejects_unrelated_options(self):
-        self.assertEqual(list(MoziaConfig().tests), ["accept", *PERFORMANCE_TESTS])
+        self.assertEqual(list(MoziaConfig().tests), ["accept", *PERFORMANCE_TESTS, 'accuracy'])
         for name in PERFORMANCE_TESTS:
             with (
                 self.subTest(name=name),

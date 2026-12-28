@@ -1,0 +1,43 @@
+{% extends 'layout.html.j2' %}
+{% from 'charts.j2' import number %}
+{% set labels={'passed':'通过','pass':'通过','fail':'未通过','failed':'未通过','timeout':'超时','not_run':'未执行','missing':'数据不足','observed':'仅记录','invalid':'测试无效'} %}
+{% macro show(item) %}{{ number(item) if item is number else '未采集' }}{% endmacro %}
+{% block chapters %}
+{% include 'info.html.j2' %}
+<section class="sheet report" id="measurements">
+  <div class="heading"><h2>{{ subject }}</h2></div>
+  {% if checks %}
+  <div class="table-wrap flow"><table><thead><tr><th>检查项</th><th>用时 / ms</th><th>结果</th></tr></thead>
+    <tbody>{% for row in checks %}<tr><th>{{ row.name }}</th><td>{{ show(row.latency_ms) }}</td><td>{{ labels[row.status] }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% elif scores %}
+  <p class="note">EvalScope {{ protocol.version }} · 随机种子 {{ protocol.seed }}</p>
+  <div class="table-wrap flow"><table><thead><tr><th>题集</th><th>主指标</th><th>样本数</th><th>得分</th><th>基线</th><th>下限</th><th>判定</th></tr></thead>
+    <tbody>{% for dataset,row in scores.items() %}<tr><th>{{ dataset }}</th><td>{{ row.metric.name }}</td><td>{{ row.samples }}</td><td>{{ row.score }}</td><td>{{ row.baseline if row.baseline is not none else '未指定' }}</td><td>{{ row.minimum if row.minimum is not none else '未指定' }}</td><td>{{ '仅记录' if row.passed is none else '通过' if row.passed else '未通过' }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% elif points %}
+  {% if kind == 'soak' and controls.limits is defined %}
+  <p class="note">最低发压达成率：{{ controls.limits.min_load }}　最高错误率：{{ controls.limits.max_error_rate }}　最大相对变化：{{ controls.limits.max_drift }}</p>
+  <div class="table-wrap flow"><table><thead><tr><th>起点 / s</th><th>计划数</th><th>实发数</th><th>成功数</th><th>成功 / 计划</th><th>成功 / s</th><th>结果</th></tr></thead>
+  <tbody>{% for point in points %}<tr>{% for field in ['start_s','planned','requests','successes','success_per_scheduled','requests_per_sec'] %}<td>{{ show(point.metrics.get(field)) }}</td>{% endfor %}<td>{{ labels[point.status] }}</td></tr>{% endfor %}</tbody></table></div>
+  {% if controls.max_relative_drift %}
+  <div class="table-wrap flow"><table><thead><tr><th>指标</th><th>相对首窗最大变化</th></tr></thead><tbody>
+  {% for key,value in controls.max_relative_drift.items() %}<tr><th>{{ {'success_per_scheduled':'成功数 / 调度数','latency':'端到端延迟','ttft':'TTFT','tpot':'TPOT'}[key] }}</th><td>{{ '%.4f'|format(value) }}</td></tr>{% endfor %}
+  </tbody></table></div>{% endif %}
+  {% else %}
+  {% if 'candidate_rps' in controls %}
+  <dl class="numbers"><div><dt>候选 / req/s</dt><dd>{{ show(controls.candidate_rps) }}</dd></div><div><dt>复验通过 / req/s</dt><dd>{{ show(controls.capacity_rps) }}</dd></div><div><dt>恢复验证</dt><dd>{{ labels[controls.recovery] }}</dd></div></dl>
+  <p class="note">最低成功率：{{ controls.thresholds.success }}　最低联合达标率：{{ controls.thresholds.attainment }}　最低发压达成率：{{ controls.thresholds.load }}</p>
+  {% endif %}
+  <div class="table-wrap flow"><table><thead><tr><th>负载</th><th>目标 / RPS</th><th>实发 / RPS</th><th>请求数</th><th>成功数</th><th>Goodput / RPS</th><th>达标率</th><th>结果</th></tr></thead>
+  <tbody>{% for point in points %}{% set metrics=point.metrics %}
+    <tr><th>{{ point.parameters.get('phase',kind) }}</th><td>{{ show(metrics.get('requested_rate',point.parameters.get('rate'))) }}</td><td>{{ show(metrics.get('achieved_rate')) }}</td><td>{{ show(metrics.get('requests')) }}</td><td>{{ show(metrics.get('successes')) }}</td><td>{{ show(metrics.get('goodput')) }}</td><td>{{ '%.4f'|format(metrics.attainment) if metrics.attainment is defined else '未采集' }}</td><td>{{ labels[point.status] }}</td></tr>
+  {% endfor %}</tbody></table></div>
+  {% endif %}
+  <div class="table-wrap flow"><table><thead><tr><th>{{ '起点 / s' if kind == 'soak' and controls.limits is defined else '负载' }}</th><th>时长 / s</th><th>输出 / token/s</th><th>TTFT P99 / s</th><th>TPOT P99 / s</th><th>超时数</th><th>失败数</th></tr></thead>
+  <tbody>{% for point in points %}<tr><th>{{ point.metrics.get('start_s',point.parameters.get('phase',kind)) }}</th>{% for field in ['seconds','output_tokens_per_sec','ttft_p99','tpot_p99','timeouts','failures'] %}<td>{{ show(point.metrics.get(field)) }}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div>
+  {% else %}<p>未采集</p>{% endif %}
+  <p class="notice">执行状态　{{ labels[status] }}{% if category %}　/　{{ category }}{% endif %}</p>
+</section>
+{% if resources %}{% include 'monitoring.j2' %}{% endif %}
+{% endblock %}
